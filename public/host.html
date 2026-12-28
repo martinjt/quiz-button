@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b34e0">
+<title>Quiz master</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/font.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/host.js"></script>
+</head>
+<body class="host">
+<div id="notice" role="status" hidden></div>
+<header class="host-head">
+  <h1 id="title"></h1>
+  <p class="host-code">Code <strong id="code"></strong></p>
+</header>
+<main class="host-main">
+<div class="column">
+  <section id="stage" class="stage" aria-live="polite"></section>
+  <section class="panel" id="questions-panel">
+    <h2>Questions</h2>
+    <p class="hint">Optional. Write them here to show them on the TV, or leave this empty and read your own out loud.</p>
+    <div id="questions"></div>
+    <form id="add">
+      <label for="q">Question</label>
+      <input id="q" maxlength="300" autocomplete="off" required>
+      <label for="a">Answer <span class="hint">only you see it until the question ends</span></label>
+      <input id="a" maxlength="200" autocomplete="off">
+      <button class="btn white">Add question</button>
+    </form>
+  </section>
+</div>
+<div class="column">
+  <section class="panel" id="players-panel"><h2>Players <span id="count"></span></h2><div id="players"></div></section>
+  <section class="panel" id="share-panel">
+    <h2>TV and invites</h2>
+    <div class="share">
+      <div id="qr" class="qr"></div>
+      <div>
+        <p>Players scan this or go to</p>
+        <p class="join-url" id="join-url"></p>
+        <p class="warn" id="local-warning" hidden>Phones cannot open a localhost address. Open this page using the computer’s network address instead, or set PUBLIC_URL.</p>
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn yellow" id="cast">Cast to TV</button>
+      <a class="btn white" id="open-tv" target="_blank" rel="noopener">Open TV view</a>
+    </div>
+    <p class="hint" id="cast-help">Cast to TV works in Chrome on a computer. You can also open the TV view and choose Cast from Chrome’s menu.</p>
+    <p class="hint">Keep this page’s link: it is the only way back to the quiz master controls.</p>
+  </section>
+</div>
+</main>
+</body>
+</html>

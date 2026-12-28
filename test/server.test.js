@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { WebSocket } from 'ws';
+import { createApp } from '../server.js';
+
+let app;
+let base;
+const dataDir = mkdtempSync(path.join(tmpdir(), 'quiz-'));
+const listen = async () => {
+  app = createApp({ dataDir });
+  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+  base = `127.0.0.1:${app.server.address().port}`;
+};
+before(listen);
+after(async () => { await app.close(); rmSync(dataDir, { recursive: true }); });
+
+const post = (url, body) => fetch(`http://${base}${url}`, {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+});
+
+function client(hello, cookie) {
+  const ws = new WebSocket(`ws://${base}/ws`, { headers: cookie ? { cookie } : {} });
+  const seen = [];
+  const waiting = [];
+  ws.on('open', () => ws.send(JSON.stringify({ type: 'hello', ...hello })));
+  ws.on('message', (raw) => {
+    seen.push(JSON.parse(raw));
+    for (const check of [...waiting]) check();
+  });
+  return {
+    send: (m) => ws.send(JSON.stringify(m)),
+    close: () => ws.close(),
+    // Resolves with the latest message once it satisfies the predicate.
+    until: (ok) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`timed out: ${JSON.stringify(seen.at(-1))}`)), 3000);
+      const check = () => {
+        const last = seen.findLast((m) => m.type !== 'beat' && m.type !== 'buzzed');
+        if (!last || !ok(last.state ?? last)) return;
+        clearTimeout(timer);
+        waiting.splice(waiting.indexOf(check), 1);
+        resolve(last.state ?? last);
+      };
+      waiting.push(check);
+      check();
+    }),
+  };
+}
+
+async function join(code, name) {
+  const res = await post(`/api/quizzes/${code}/join`, { name });
+  assert.equal(res.status, 200);
+  return res.headers.get('set-cookie').split(';')[0];
+}
+
+test('a whole question, end to end, surviving a restart', async () => {
+  const { code, hostKey } = await (await post('/api/quizzes', { title: 'Pub' })).json();
+  const annCookie = await join(code, 'Ann');
+  let host = client({ role: 'host', code, key: hostKey });
+  const tv = client({ role: 'tv', code });
+  const ann = client({ role: 'player', code }, annCookie);
+  const bob = client({ role: 'player', code }, await join(code, 'Bob'));
+  await host.until((s) => s.players?.filter((p) => p.connected).length === 2);
+
+  host.send({ type: 'start' });
+  const { round } = await ann.until((s) => s.phase === 'open');
+  ann.send({ type: 'correct' }); // players cannot use host controls
+  ann.send({ type: 'buzz', round });
+  assert.equal((await tv.until((s) => s.phase === 'locked')).winner.name, 'Ann');
+  assert.equal((await bob.until((s) => s.phase === 'locked')).me.won, false);
+  host.send({ type: 'correct' });
+  await ann.until((s) => s.phase === 'result' && s.me.score === 1);
+
+  await app.close();
+  await listen();
+  const back = client({ role: 'player', code }, annCookie);
+  assert.equal((await back.until((s) => s.me)).me.score, 1);
+  host = client({ role: 'host', code, key: hostKey });
+  await host.until((s) => s.phase === 'result');
+  host.close(); back.close();
+});
+
+test('the host link is needed to run the quiz', async () => {
+  const { code } = await (await post('/api/quizzes', {})).json();
+  for (const key of [undefined, '', 'x'.repeat(24), 'é'.repeat(24)]) {
+    const c = client({ role: 'host', code, key });
+    await c.until((m) => m.type === 'gone');
+    c.close();
+  }
+});
+
+test('a visitor without a cookie is asked to join', async () => {
+  const { code } = await (await post('/api/quizzes', {})).json();
+  const c = client({ role: 'player', code: code.toLowerCase() });
+  assert.equal((await c.until((s) => s.phase)).me, null);
+  c.close();
+});
+
+test('pages, bad input and unknown quizzes', async () => {
+  const status = async (url, options) => (await fetch(`http://${base}${url}`, options)).status;
+  for (const url of ['/', '/BCDF', '/tv/BCDF', '/host/BCDF', '/font.woff2', '/qrcode.js', '/healthz']) assert.equal(await status(url), 200);
+  assert.equal(await status('/server.js'), 404);
+  assert.equal(await status('/api/quizzes', { method: 'POST', body: '{}' }), 415);
+  assert.equal((await post('/api/quizzes', null)).status, 400);
+  assert.equal((await post('/api/quizzes/ZZZZ/join', { name: 'x' })).status, 404);
+});

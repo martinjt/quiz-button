@@ -1,0 +1,14 @@
+services:
+  quiz:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      # The address players will use, e.g. https://quiz.example.com
+      PUBLIC_URL: ${PUBLIC_URL:-}
+    volumes:
+      - quiz-data:/data
+
+volumes:
+  quiz-data:

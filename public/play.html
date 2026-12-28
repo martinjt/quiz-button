@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b34e0">
+<title>Quiz button</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/font.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/play.js"></script>
+</head>
+<body class="play">
+<div id="notice" role="status" hidden></div>
+<form id="join" class="play-join" hidden>
+  <h1 id="join-title"></h1>
+  <label for="name">Your name or team</label>
+  <input id="name" maxlength="20" autocomplete="nickname" required>
+  <p class="error" role="alert" hidden></p>
+  <button class="btn yellow">Join the quiz</button>
+</form>
+<main id="game" class="play-main" hidden>
+  <header><span id="me"></span><span id="score"></span></header>
+  <div class="play-status" role="status"><p id="headline"></p><p id="detail"></p></div>
+  <button id="buzzer" class="buzzer" type="button"><span>Buzz</span></button>
+</main>
+</body>
+</html>
