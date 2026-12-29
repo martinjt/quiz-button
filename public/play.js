@@ -1,4 +1,4 @@
-import { $, codeFromPath, connect, keepAwake, plural, post, seconds, showError } from '/common.js';
+import { $, avatar, codeFromPath, connect, h, keepAwake, plural, post, region, seconds, showError } from '/common.js';
 
 const code = codeFromPath();
 const buzzer = $('buzzer');
@@ -8,6 +8,65 @@ let pressedRound = 0; // the round this phone last buzzed in
 const remembered = () => { try { return localStorage.getItem('name') ?? ''; } catch { return ''; } };
 const remember = (name) => { try { localStorage.setItem('name', name); } catch { /* private mode */ } };
 $('name').value = remembered();
+
+// ---- photo ----
+
+let pendingPhoto; // taken on the join form, sent once we are in
+
+function toast(message) {
+  $('toast').textContent = message;
+  $('toast').hidden = false;
+  setTimeout(() => { $('toast').hidden = true; }, 5000);
+}
+
+// Crops to a square and shrinks. Redrawing also drops the location and other
+// details a phone stores inside its photos.
+async function shrink(file) {
+  const image = await createImageBitmap(file);
+  const side = Math.min(image.width, image.height);
+  const canvas = h('canvas', { width: 384, height: 384 });
+  const context = canvas.getContext('2d');
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 384, 384);
+  image.close();
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.8));
+  return { canvas, blob };
+}
+
+async function upload(blob) {
+  try {
+    const res = await fetch(`/api/quizzes/${code}/photo`, {
+      method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: blob,
+    });
+    if (!res.ok) toast((await res.json()).error);
+  } catch {
+    toast('Your photo did not send. Check your connection and try again.');
+  }
+}
+
+for (const input of document.querySelectorAll('.photo-input')) {
+  input.addEventListener('change', async () => {
+    const [file] = input.files;
+    input.value = ''; // so picking the same photo again still counts
+    if (!file) return;
+    let photo;
+    try {
+      photo = await shrink(file);
+    } catch {
+      toast('That photo could not be opened. Try taking another.');
+      return;
+    }
+    if (state?.me) {
+      upload(photo.blob);
+      return;
+    }
+    pendingPhoto = photo.blob;
+    $('join-avatar').replaceChildren(h('span', { class: 'avatar' }, photo.canvas));
+    $('photo-label').textContent = 'Retake photo';
+  });
+}
+
+// ---- game ----
 
 function look() {
   const { phase, me, winner, asked, lockedOut } = state;
@@ -37,6 +96,8 @@ function render() {
   $('headline').textContent = headline;
   $('detail').textContent = detail;
   $('me').textContent = state.me.name;
+  region($('me-avatar'), [state.me.name, state.me.colour, state.me.photo], () => avatar(state.me));
+  $('photo-change').textContent = state.me.photo ? 'Change' : 'Add photo';
   $('score').textContent = plural(state.me.score, 'point');
   buzzer.disabled = name !== 'open';
 }
@@ -79,5 +140,7 @@ $('join').addEventListener('submit', async (e) => {
   remember(name.trim());
   $('name').blur();
   socket.reopen(); // reconnect so the socket carries the new cookie
+  if (pendingPhoto) upload(pendingPhoto);
+  pendingPhoto = undefined;
 });
 keepAwake();

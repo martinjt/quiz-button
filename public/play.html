@@ -16,13 +16,22 @@
   <h1 id="join-title"></h1>
   <label for="name">Your name or team</label>
   <input id="name" maxlength="20" autocomplete="nickname" required>
+  <div class="photo-row">
+    <span id="join-avatar"></span>
+    <label class="btn white photo-pick"><span id="photo-label">Take a photo</span><input class="photo-input" type="file" accept="image/*" capture="user"></label>
+    <span class="hint">Optional. It shows on the TV.</span>
+  </div>
   <p class="error" role="alert" hidden></p>
   <button class="btn yellow">Join the quiz</button>
 </form>
 <main id="game" class="play-main" hidden>
-  <header><span id="me"></span><span id="score"></span></header>
+  <header>
+    <label class="photo-pick me-photo"><span id="me-avatar"></span><span class="photo-change" id="photo-change">Add photo</span><input class="photo-input" type="file" accept="image/*" capture="user" aria-label="Take your photo"></label>
+    <span id="me"></span><span id="score"></span>
+  </header>
   <div class="play-status" role="status"><p id="headline"></p><p id="detail"></p></div>
   <button id="buzzer" class="buzzer" type="button"><span>Buzz</span></button>
 </main>
+<p id="toast" class="toast" role="alert" hidden></p>
 </body>
 </html>

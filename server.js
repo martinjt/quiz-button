@@ -1,14 +1,19 @@
 import http from 'node:http';
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Quiz, cleanText } from './quiz.js';
+import { DELIVERIES, PACES, cleanChoice, createVoice } from './voice.js';
 
 const MAX_QUIZZES = 2000;
 const QUIZ_TTL_MS = 48 * 60 * 60 * 1000;
+// Phones shrink photos to about 20 KB before sending, so this is generous.
+const MAX_PHOTO_BYTES = 100_000;
+const MAX_PHOTOS = 2000;
+const SAMPLE = 'Fingers on buzzers! Here comes your next question.';
 const HEARTBEAT_MS = 4000;
 const COOKIE = 'quiz_player';
 // No vowels, so codes never spell anything (and never collide with a page name).
@@ -28,7 +33,7 @@ function loadAssets() {
     return { body: readFileSync(file), type };
   };
   const assets = new Map();
-  for (const name of ['app.css', 'common.js', 'home.js', 'host.js', 'play.js', 'tv.js', 'favicon.svg',
+  for (const name of ['app.css', 'common.js', 'home.js', 'host.js', 'play.js', 'questions.js', 'tv.js', 'favicon.svg',
     'home.html', 'host.html', 'play.html', 'tv.html']) {
     assets.set(`/${name}`, read(path.join(root, 'public', name)));
   }
@@ -50,17 +55,26 @@ function readCookie(req) {
 }
 
 async function readJson(req) {
-  let body = '';
-  for await (const chunk of req) {
-    body += chunk;
-    if (body.length > 10_000) throw new Error('too large');
-  }
-  const data = JSON.parse(body);
+  const data = JSON.parse(await readBytes(req, 10_000));
   if (!data || typeof data !== 'object') throw new Error('not an object');
   return data;
 }
 
-export function createApp({ dataDir, publicUrl = '' } = {}) {
+// Reads a body into memory, giving up as soon as it is over the limit.
+async function readBytes(req, limit) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw new Error('too large');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
+  const voice = elevenLabs?.apiKey ? createVoice(elevenLabs) : undefined;
+  const voiceErrors = new WeakMap(); // quiz -> the last thing that went wrong
   const assets = loadAssets();
   const quizzes = new Map();
   const sockets = new Map(); // code -> Set of sockets
@@ -76,6 +90,38 @@ export function createApp({ dataDir, publicUrl = '' } = {}) {
       if (error.code !== 'ENOENT') console.error(`Could not read ${file}, starting empty:`, error.message);
     }
   }
+
+  // Photos are their own files, so the snapshot stays small. A new photo gets a
+  // new id, which means a photo URL never changes content.
+  const photos = new Map(); // id -> JPEG bytes
+  const photoDir = dataDir && path.join(dataDir, 'photos');
+  const photoFile = (id) => path.join(photoDir, `${id}.jpg`);
+  if (photoDir) {
+    mkdirSync(photoDir, { recursive: true });
+    const players = [...quizzes.values()].flatMap((quiz) => quiz.players);
+    const wanted = new Set(players.map((p) => p.photo).filter(Boolean));
+    for (const name of readdirSync(photoDir)) {
+      const id = path.basename(name, '.jpg');
+      if (wanted.has(id)) photos.set(id, readFileSync(photoFile(id)));
+      else rmSync(path.join(photoDir, name), { force: true });
+    }
+    for (const p of players) if (!photos.has(p.photo)) p.photo = null;
+  }
+  function addPhoto(bytes) {
+    const id = randomBytes(12).toString('base64url');
+    if (photoDir) writeFileSync(photoFile(id), bytes);
+    photos.set(id, bytes);
+    return id;
+  }
+  function dropPhoto(id) {
+    if (!photos.delete(id) || !photoDir) return;
+    try {
+      rmSync(photoFile(id), { force: true });
+    } catch (error) {
+      console.error('Could not delete a photo:', error.message);
+    }
+  }
+
   let saveTimer;
   function save() {
     clearTimeout(saveTimer);
@@ -106,15 +152,75 @@ export function createApp({ dataDir, publicUrl = '' } = {}) {
     for (const ws of room(quiz.code)) {
       const view = ws.role === 'player'
         ? quiz.view('player', { playerId: ws.playerId, isConnected })
-        : (shared[ws.role] ??= quiz.view(ws.role, { isConnected }));
+        : (shared[ws.role] ??= { ...quiz.view(ws.role, { isConnected }), voice: voiceView(quiz, ws.role) });
       send(ws, { type: 'state', state: view });
     }
+  }
+
+  const tvsOf = (quiz) => [...room(quiz.code)].filter((s) => s.role === 'tv');
+
+  function voiceView(quiz, role) {
+    if (role === 'tv') return Boolean(voice && quiz.voice);
+    const tvs = tvsOf(quiz);
+    return {
+      available: Boolean(voice),
+      choice: quiz.voice,
+      error: voiceErrors.get(quiz) ?? '',
+      tv: !tvs.length ? 'none' : tvs.some((s) => s.soundOn) ? 'ready' : 'blocked',
+    };
   }
 
   function changed(quiz) {
     quiz.updatedAt = Date.now();
     saveSoon();
     broadcast(quiz);
+  }
+
+  // ---- reading questions out ----
+
+  async function speak(quiz, text, options) {
+    const before = voiceErrors.get(quiz);
+    let id;
+    try {
+      id = await voice.speak(text, quiz.voice, options);
+      voiceErrors.delete(quiz);
+    } catch (error) {
+      voiceErrors.set(quiz, error.message);
+    }
+    if (voiceErrors.get(quiz) !== before) broadcast(quiz);
+    return id;
+  }
+
+  // Has the next question ready before it is needed, so it plays instantly.
+  function prepareNext(quiz) {
+    const next = quiz.nextQuestion();
+    if (voice && quiz.voice && next) speak(quiz, next.text);
+  }
+
+  async function readOut(quiz, { replay = false } = {}) {
+    if (!voice || !quiz.voice || !quiz.current?.text) return;
+    if (quiz.phase !== 'open' && !(replay && quiz.phase === 'locked')) return;
+    const { asked, round } = quiz;
+    const id = await speak(quiz, quiz.current.text, { retry: replay });
+    // Making the audio can take a moment. Stay quiet if the game has moved on.
+    const current = replay
+      ? quiz.asked === asked && (quiz.phase === 'open' || quiz.phase === 'locked')
+      : quiz.round === round && quiz.phase === 'open';
+    if (id && current) for (const ws of tvsOf(quiz)) send(ws, { type: 'say', id });
+  }
+
+  async function sendVoices(ws) {
+    const options = (of) => Object.entries(of).map(([id, { label }]) => ({ id, label }));
+    try {
+      send(ws, { type: 'voices', voices: await voice.voices(), deliveries: options(DELIVERIES), paces: options(PACES) });
+    } catch (error) {
+      send(ws, { type: 'voices', error: error.message });
+    }
+  }
+
+  async function sendSample(quiz, ws) {
+    const id = await speak(quiz, SAMPLE, { retry: true });
+    send(ws, { type: 'sample', id });
   }
 
   // ---- game actions ----
@@ -130,10 +236,15 @@ export function createApp({ dataDir, publicUrl = '' } = {}) {
     }, quiz.settleDelay(waitingOn.map((s) => s.rtt)));
   }
 
-  function handleHost(quiz, msg) {
+  function handleHost(quiz, ws, msg) {
+    if (msg.type === 'voices') return void (voice && sendVoices(ws));
+    if (msg.type === 'sample') return void (voice && quiz.voice && sendSample(quiz, ws));
+    if (msg.type === 'replay') return void readOut(quiz, { replay: true });
+    const askedBefore = quiz.asked;
     const isConnected = (id) => connectionsOf(quiz, id).length > 0;
     switch (msg.type) {
       case 'start': quiz.start(now(), typeof msg.id === 'string' ? msg.id : undefined); break;
+      case 'voice': quiz.voice = cleanChoice(msg.choice); voiceErrors.delete(quiz); break;
       case 'correct': quiz.markCorrect(); break;
       case 'wrong': quiz.markWrong(now(), isConnected); break;
       case 'close': quiz.close(); break;
@@ -141,16 +252,22 @@ export function createApp({ dataDir, publicUrl = '' } = {}) {
       case 'restart': quiz.restart(); break;
       case 'score': quiz.adjustScore(msg.id, msg.delta); break;
       case 'addQuestion': quiz.addQuestion(msg.text, msg.answer); break;
+      case 'addQuestions': quiz.addQuestions(msg.questions); break;
+      case 'clearQuestions': quiz.clearQuestions(); break;
       case 'removeQuestion': quiz.removeQuestion(msg.id); break;
       case 'removePlayer': {
         const theirs = connectionsOf(quiz, msg.id);
         for (const s of theirs) s.playerId = undefined;
+        dropPhoto(quiz.players.find((p) => p.id === msg.id)?.photo);
         quiz.removePlayer(msg.id, isConnected);
         break;
       }
-      default: return;
+      default: return undefined;
     }
     changed(quiz);
+    if (quiz.asked > askedBefore) readOut(quiz);
+    prepareNext(quiz);
+    return undefined;
   }
 
   // ---- http ----
@@ -164,7 +281,9 @@ export function createApp({ dataDir, publicUrl = '' } = {}) {
 
   function sweep() {
     for (const [code, quiz] of quizzes) {
-      if (!room(code).size && Date.now() - quiz.updatedAt > QUIZ_TTL_MS) quizzes.delete(code);
+      if (room(code).size || Date.now() - quiz.updatedAt <= QUIZ_TTL_MS) continue;
+      for (const p of quiz.players) dropPhoto(p.photo);
+      quizzes.delete(code);
     }
   }
 
@@ -173,8 +292,33 @@ export function createApp({ dataDir, publicUrl = '' } = {}) {
     res.end(JSON.stringify(body));
   };
 
+  async function handlePhoto(req, res, code) {
+    // Like JSON, this content type forces a CORS preflight.
+    if (req.headers['content-type'] !== 'image/jpeg') return json(res, 415, { error: 'Send a JPEG photo.' });
+    const quiz = quizzes.get(code.toUpperCase());
+    const player = quiz?.playerByToken(readCookie(req));
+    if (!player) return json(res, 403, { error: 'Join the quiz before adding a photo.' });
+    let bytes;
+    try {
+      bytes = await readBytes(req, MAX_PHOTO_BYTES);
+    } catch {
+      return json(res, 413, { error: 'That photo is too large.' }, { connection: 'close' });
+    }
+    if (bytes.length < 4 || bytes.readUIntBE(0, 3) !== 0xffd8ff) return json(res, 415, { error: 'Send a JPEG photo.' });
+    // They may have been removed while the photo was uploading.
+    if (!quiz.players.includes(player)) return json(res, 403, { error: 'Join the quiz before adding a photo.' });
+    if (!player.photo && photos.size >= MAX_PHOTOS) return json(res, 503, { error: 'There is no room for more photos right now.' });
+    const old = player.photo;
+    player.photo = addPhoto(bytes);
+    dropPhoto(old);
+    changed(quiz);
+    return json(res, 200, { ok: true });
+  }
+
   async function handleApi(req, res, pathname) {
     if (req.method !== 'POST') return json(res, 405, { error: 'Use POST.' });
+    const photo = /^\/api\/quizzes\/([A-Za-z]{4})\/photo$/.exec(pathname);
+    if (photo) return handlePhoto(req, res, photo[1]);
     // Forces a CORS preflight, so other sites cannot post here from a visitor's browser.
     if (!req.headers['content-type']?.startsWith('application/json')) return json(res, 415, { error: 'Send JSON.' });
     let body;
@@ -231,6 +375,20 @@ export function createApp({ dataDir, publicUrl = '' } = {}) {
         if (!res.headersSent) json(res, 500, { error: 'Something went wrong.' });
       });
     }
+    const photo = photos.get(/^\/photos\/([\w-]{16})\.jpg$/.exec(pathname)?.[1]);
+    if (photo && req.method === 'GET') {
+      res.writeHead(200, {
+        'content-type': 'image/jpeg', 'content-length': photo.length, 'cache-control': 'private, max-age=86400, immutable',
+      });
+      return res.end(photo);
+    }
+    const clip = voice?.clip(/^\/audio\/([\w-]{32})\.mp3$/.exec(pathname)?.[1]);
+    if (clip && req.method === 'GET') {
+      res.writeHead(200, {
+        'content-type': 'audio/mpeg', 'content-length': clip.length, 'cache-control': 'private, max-age=86400, immutable',
+      });
+      return res.end(clip);
+    }
     const asset = assets.get(pageFor(pathname));
     if (!asset || (req.method !== 'GET' && req.method !== 'HEAD')) {
       res.writeHead(404, { 'content-type': 'text/plain' });
@@ -248,7 +406,7 @@ export function createApp({ dataDir, publicUrl = '' } = {}) {
 
   // ---- websockets ----
 
-  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8 * 1024 });
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 512 * 1024 }); // room for a full question list
 
   function ping(ws) {
     if (ws.pingSentAt === undefined) {
@@ -266,6 +424,7 @@ export function createApp({ dataDir, publicUrl = '' } = {}) {
     }
     ws.quiz = quiz;
     ws.role = msg.role;
+    ws.soundOn = msg.soundOn === true;
     if (ws.role === 'player') ws.playerId = quiz.playerByToken(ws.token)?.id;
     if (!sockets.has(quiz.code)) sockets.set(quiz.code, new Set());
     room(quiz.code).add(ws);
@@ -298,7 +457,10 @@ export function createApp({ dataDir, publicUrl = '' } = {}) {
       if (!ws.quiz) {
         if (msg.type === 'hello') hello(ws, msg);
       } else if (ws.role === 'host') {
-        handleHost(ws.quiz, msg);
+        handleHost(ws.quiz, ws, msg);
+      } else if (ws.role === 'tv' && msg.type === 'sound') {
+        ws.soundOn = msg.on === true;
+        broadcast(ws.quiz);
       } else if (ws.role === 'player' && msg.type === 'buzz' && ws.playerId) {
         handleBuzz(ws.quiz, ws, msg.round);
       }
@@ -347,6 +509,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const app = createApp({
     dataDir: process.env.DATA_DIR || path.join(root, 'data'),
     publicUrl: (process.env.PUBLIC_URL || '').replace(/\/+$/, ''),
+    elevenLabs: {
+      apiKey: process.env.ELEVENLABS_API_KEY,
+      model: process.env.ELEVENLABS_MODEL || undefined,
+      dailyCharacters: Number(process.env.ELEVENLABS_DAILY_CHARACTERS) || undefined,
+    },
   });
   app.server.listen(port, () => console.log(`Quiz button is running on http://localhost:${port}`));
   for (const signal of ['SIGTERM', 'SIGINT']) {

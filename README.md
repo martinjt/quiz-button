@@ -6,11 +6,31 @@ A live quiz buzzer. Phones are the buttons, the TV shows who was fastest, and yo
 
 1. Open the site and choose **Create quiz**. You land on the quiz master page. Keep its link: it is the only way back to the controls.
 2. Put the TV view up with **Cast to TV** or **Open TV view**. It shows a QR code and a four-letter code.
-3. Players scan the code, type a name and get a big button. A cookie remembers them, so a refresh or a locked phone does not lose their place or score.
+3. Players scan the code, type a name, take a photo if they like, and get a big button. A cookie remembers them, so a refresh or a locked phone does not lose their place or score.
 4. Press **Start question**. Every button goes live and the fastest player gets to answer.
 5. Mark it **Correct** (one point) or **Wrong** (that player sits out and the buzzers reopen for everyone else).
 
-You can write questions and answers in advance to show them on the TV, or read your own out loud.
+While a question is live, the TV shows it with everyone playing along the bottom.
+
+## Questions
+
+Load a whole list on the quiz master page before you start, then press **Start question** to go through it in order. Paste it, or choose a `.txt` or `.csv` file:
+
+```
+Which planet is the largest? | Jupiter
+What year did the first Chromecast go on sale? | 2013
+```
+
+The answer is optional and stays hidden from players until the question ends. CSV files use the first column for the question and the second for the answer. You can also skip the list and read your own out loud.
+
+## Reading questions out
+
+Set `ELEVENLABS_API_KEY` and a **Question voice** panel appears on the quiz master page. Pick a voice from your ElevenLabs account, a delivery (such as dramatic, game show host or whispered) and a pace. Each question is then read out on the TV as you start it, and **Read it out again** replays it. Someone buzzing cuts it off.
+
+- The key needs access to text to speech and to listing voices. It never leaves the server.
+- The next question is generated ahead of time so there is no pause, and replays are free because clips are kept until the server restarts.
+- The site has no login, so anyone who can reach it can use the voice. `ELEVENLABS_DAILY_CHARACTERS` caps what that can cost you.
+- Browsers may block sound until someone clicks on the TV view. The quiz master page tells you if that is the case.
 
 ## Run it
 
@@ -34,11 +54,15 @@ Any host that runs a container and allows WebSockets will do. Put it behind http
 | --- | --- | --- |
 | `PORT` | `3000` | Port to listen on (with Compose, the port on the host) |
 | `PUBLIC_URL` | the address in the browser | Address used in the QR code |
+| `ELEVENLABS_API_KEY` | none | Turns on reading questions out |
+| `ELEVENLABS_DAILY_CHARACTERS` | `20000` | Most characters to send to ElevenLabs in a day |
+| `ELEVENLABS_MODEL` | `eleven_v4` | Speech model. Use a v3 or v4 model, as the deliveries rely on their audio tags |
 | `DATA_DIR` | `./data`, or `/data` in Docker | Where running quizzes are saved so a restart does not lose them |
 
 - Run **one instance**. Quizzes live in that process's memory, with a snapshot on disk.
 - Your proxy should set `X-Forwarded-Proto` so the player cookie is marked secure.
-- Quizzes are deleted after 48 hours without activity.
+- Quizzes and players' photos are deleted after 48 hours without activity.
+- Photos are shrunk on the phone before sending, which also strips location data. Anyone with a quiz's code can see them.
 
 ## Chromecast
 

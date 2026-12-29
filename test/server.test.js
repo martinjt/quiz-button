@@ -82,6 +82,53 @@ test('a whole question, end to end, surviving a restart', async () => {
   host.close(); back.close();
 });
 
+test('photos: only for players, only JPEGs, kept over a restart, gone with the player', async () => {
+  const { code, hostKey } = await (await post('/api/quizzes', {})).json();
+  const cookie = await join(code, 'Ann');
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(500, 7)]);
+  const send = async (body, headers) => (await fetch(`http://${base}/api/quizzes/${code}/photo`, {
+    method: 'POST', body, headers: { 'content-type': 'image/jpeg', cookie, ...headers },
+  })).status;
+  const get = (id) => fetch(`http://${base}/photos/${id}.jpg`);
+  assert.equal(await send(jpeg, { cookie: '' }), 403);
+  assert.equal(await send(jpeg, { 'content-type': 'text/plain' }), 415);
+  assert.equal(await send(Buffer.from('<svg onload=x>')), 415);
+  assert.equal(await send(Buffer.concat([jpeg, Buffer.alloc(200_000)])), 413);
+  assert.equal(await send(jpeg), 200);
+
+  let host = client({ role: 'host', code, key: hostKey });
+  const first = (await host.until((s) => s.players?.[0]?.photo)).players[0].photo;
+  assert.deepEqual(Buffer.from(await (await get(first)).arrayBuffer()), jpeg);
+  assert.equal(await send(jpeg), 200); // a retake replaces the old one
+  const second = (await host.until((s) => s.players[0].photo !== first)).players[0].photo;
+  assert.equal((await get(first)).status, 404);
+
+  await app.close();
+  await listen();
+  assert.equal((await get(second)).status, 200);
+  host = client({ role: 'host', code, key: hostKey });
+  const { players } = await host.until((s) => s.players);
+  host.send({ type: 'removePlayer', id: players[0].id });
+  await host.until((s) => s.players.length === 0);
+  assert.equal((await get(second)).status, 404);
+  host.close();
+});
+
+test('a full question list loads in one go and runs in order', async () => {
+  const { code, hostKey } = await (await post('/api/quizzes', {})).json();
+  const host = client({ role: 'host', code, key: hostKey });
+  await host.until((s) => s.players);
+  const questions = Array.from({ length: 210 }, (_, i) => ({ text: `${i} ${'é'.repeat(290)}`, answer: 'a'.repeat(200) }));
+  host.send({ type: 'addQuestions', questions: [null, { text: 5 }, ...questions] });
+  const s = await host.until((v) => v.questions?.length);
+  assert.equal(s.questions.length, 198); // the first 200 entries, less the two bad ones
+  host.send({ type: 'start' });
+  assert.match((await host.until((v) => v.phase === 'open')).question, /^0 /);
+  host.send({ type: 'clearQuestions' });
+  await host.until((v) => v.questions.length === 0);
+  host.close();
+});
+
 test('the host link is needed to run the quiz', async () => {
   const { code } = await (await post('/api/quizzes', {})).json();
   for (const key of [undefined, '', 'x'.repeat(24), 'é'.repeat(24)]) {
