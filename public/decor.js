@@ -14,9 +14,9 @@ function svg(viewBox, paths, attrs = {}) {
   return el;
 }
 
-const fill = (colour, d) => ({ d, fill: colour });
-const line = (colour, width, d) => ({ d, fill: 'none', stroke: colour, 'stroke-width': width, 'stroke-linecap': 'round' });
-const oval = (x, y, rx, ry = rx) => `M${x - rx} ${y}a${rx} ${ry} 0 1 0 ${rx * 2} 0a${rx} ${ry} 0 1 0 ${-rx * 2} 0z`;
+export const fill = (colour, d) => ({ d, fill: colour });
+export const line = (colour, width, d) => ({ d, fill: 'none', stroke: colour, 'stroke-width': width, 'stroke-linecap': 'round' });
+export const oval = (x, y, rx, ry = rx) => `M${x - rx} ${y}a${rx} ${ry} 0 1 0 ${rx * 2} 0a${rx} ${ry} 0 1 0 ${-rx * 2} 0z`;
 const spokes = (count, draw) => Array.from({ length: count }, (_, i) => {
   const angle = (i * 2 * Math.PI) / count;
   return draw((along, across = 0) => [
@@ -42,6 +42,9 @@ const balloon = (c) => [
   line('#ffffffa0', 5, 'M33 34C33 24 38 17 45 14'),
 ];
 
+// Also fired from the cannons in celebrate.js.
+export const ART = { snowflake, heart, confetti, flower, bat, balloon };
+
 // ---- things that hang along the top, drawn around the point they hang from ----
 
 const bulb = (c, x, y) => [fill('#20303a', `M${x - 3} ${y - 2}h6v6h-6z`), { ...fill(c, `M${x - 4} ${y + 4}h8c5 9 1 16-4 19-5-3-9-10-4-19z`), class: 'bulb' }];
@@ -57,7 +60,7 @@ const pumpkin = (c, x, y) => [
   fill('#2a0f00', `M${x - 7} ${y + 12}l3-5 3 5zM${x + 1} ${y + 12}l3-5 3 5zM${x - 8} ${y + 15}h16c-2 6-14 6-16 0z`),
 ];
 
-const PARTY = ['#ffd60a', '#ff6fa5', '#5ce1e6', '#b8f35d', '#ffa552'];
+export const PARTY = ['#ffd60a', '#ff6fa5', '#5ce1e6', '#b8f35d', '#ffa552'];
 
 const DECOR = {
   christmas: {

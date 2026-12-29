@@ -226,6 +226,7 @@ export class Quiz {
     const base = {
       code: this.code,
       title: this.title,
+      theme: this.theme,
       phase: this.phase,
       round: this.round,
       asked: this.asked,
@@ -248,7 +249,7 @@ export class Quiz {
         id, name, colour, score, photo, avatar, buzzer, connected: isConnected(id), lockedOut: this.lockedOut.includes(id),
       }))
       .sort((a, b) => b.score - a.score);
-    const view = { ...base, theme: this.theme, players, question: this.current?.text ?? '' };
+    const view = { ...base, players, question: this.current?.text ?? '' };
     if (role === 'host') {
       return { ...view, answer: this.current?.answer ?? '', questions: this.questions };
     }

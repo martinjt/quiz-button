@@ -34,7 +34,7 @@ function loadAssets() {
     return { body: readFileSync(file), type };
   };
   const assets = new Map();
-  for (const name of ['app.css', 'avatars.js', 'buzzers.js', 'common.js', 'home.js', 'host.js', 'play.js', 'questions.js', 'themes.js', 'decor.js', 'tv.js', 'favicon.svg',
+  for (const name of ['app.css', 'avatars.js', 'buzzers.js', 'common.js', 'home.js', 'host.js', 'play.js', 'questions.js', 'themes.js', 'decor.js', 'celebrate.js', 'tv.js', 'favicon.svg',
     'home.html', 'host.html', 'play.html', 'tv.html', ...AVATARS.map((name) => `avatars/${name}.svg`)]) {
     assets.set(`/${name}`, read(path.join(root, 'public', name)));
   }
