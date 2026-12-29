@@ -83,6 +83,13 @@ async function say(id) {
 const bigName = (text) => h('p', { class: 'big-name', vars: { len: Math.max(5, [...text].length) } }, text);
 const corner = () => h('aside', { class: 'corner' }, h('div', { class: 'qr' }, qr(url)), h('p', {}, 'Join in', h('strong', {}, code)));
 const questionText = (text) => h('p', { class: `tv-question${text.length > 80 ? ' long' : ''}` }, text);
+// Always bigger than who got the point. Long answers step down to fit the
+// column, and --word keeps a long single word from being split across lines.
+function answerText(text) {
+  const size = text.length > 70 ? ' longer' : text.length > 24 ? ' long' : '';
+  const word = Math.max(...text.split(/\s+/).map((w) => [...w].length));
+  return h('p', { class: `tv-reveal${size}`, vars: { word } }, h('small', {}, 'Answer'), text);
+}
 
 function scores(players, max) {
   const shown = players.slice(0, max);
@@ -146,8 +153,8 @@ function screen(s) {
       h('div', { class: 'tv-split' },
         h('div', {},
           h('p', { class: 'tv-label' }, s.winner ? 'Correct' : `Question ${s.asked}`),
-          h('p', { class: 'tv-headline' }, s.winner ? `${s.winner.name} gets the point` : 'Nobody got it'),
-          s.answer && h('p', { class: 'tv-answer' }, h('small', {}, 'Answer'), s.answer)),
+          h('p', { class: s.answer ? 'tv-outcome' : 'tv-headline' }, s.winner ? `${s.winner.name} gets the point` : 'Nobody got it'),
+          s.answer && answerText(s.answer)),
         scores(s.players, 8)),
     ];
   }
