@@ -12,9 +12,9 @@ function setup(...names) {
 test('the first buzz wins', () => {
   const [quiz, ann, bob] = setup('Ann', 'Bob');
   quiz.start(1000);
-  assert.ok(quiz.buzz(bob.id, quiz.round, 1300, 0));
-  assert.ok(quiz.buzz(ann.id, quiz.round, 1301, 0));
-  assert.ok(quiz.settle(quiz.round));
+  assert.ok(quiz.buzz(bob.id, quiz.turn, 1300, 0));
+  assert.ok(quiz.buzz(ann.id, quiz.turn, 1301, 0));
+  assert.ok(quiz.settle(quiz.turn));
   assert.equal(quiz.winner.name, 'Bob');
   assert.equal(quiz.winner.ms, 300);
 });
@@ -22,18 +22,18 @@ test('the first buzz wins', () => {
 test('a faster player on a slower network still wins', () => {
   const [quiz, ann, bob] = setup('Ann', 'Bob');
   quiz.start(0);
-  quiz.buzz(ann.id, quiz.round, 410, 10); // reacted in 400
+  quiz.buzz(ann.id, quiz.turn, 410, 10); // reacted in 400
   assert.equal(quiz.settleDelay([120]), 120); // waits long enough for Bob
-  quiz.buzz(bob.id, quiz.round, 500, 120); // reacted in 380
-  quiz.settle(quiz.round);
+  quiz.buzz(bob.id, quiz.turn, 500, 120); // reacted in 380
+  quiz.settle(quiz.turn);
   assert.equal(quiz.winner.name, 'Bob');
 });
 
 test('network credit is capped', () => {
   const [quiz, ann] = setup('Ann');
   quiz.start(0);
-  quiz.buzz(ann.id, quiz.round, 1000, 9000);
-  quiz.settle(quiz.round);
+  quiz.buzz(ann.id, quiz.turn, 1000, 9000);
+  quiz.settle(quiz.turn);
   assert.equal(quiz.winner.ms, 1000 - MAX_COMPENSATION_MS);
   assert.equal(quiz.settleDelay([9000]), MAX_COMPENSATION_MS);
 });
@@ -42,22 +42,22 @@ test('buzzes that are early, stale, repeated or from strangers are ignored', () 
   const [quiz, ann] = setup('Ann');
   assert.equal(quiz.buzz(ann.id, 0, 0, 0), false);
   quiz.start(0);
-  assert.equal(quiz.buzz(ann.id, quiz.round - 1, 5, 0), false);
-  assert.equal(quiz.buzz('stranger', quiz.round, 5, 0), false);
-  assert.equal(quiz.buzz(ann.id, quiz.round, 5, 0), true);
-  assert.equal(quiz.buzz(ann.id, quiz.round, 6, 0), false);
+  assert.equal(quiz.buzz(ann.id, quiz.turn - 1, 5, 0), false);
+  assert.equal(quiz.buzz('stranger', quiz.turn, 5, 0), false);
+  assert.equal(quiz.buzz(ann.id, quiz.turn, 5, 0), true);
+  assert.equal(quiz.buzz(ann.id, quiz.turn, 6, 0), false);
 });
 
 test('a wrong answer reopens the buzzers for everyone else', () => {
   const [quiz, ann, bob] = setup('Ann', 'Bob');
   quiz.start(0);
-  quiz.buzz(ann.id, quiz.round, 5, 0);
-  quiz.settle(quiz.round);
+  quiz.buzz(ann.id, quiz.turn, 5, 0);
+  quiz.settle(quiz.turn);
   quiz.markWrong(10, everyone);
   assert.equal(quiz.phase, 'open');
-  assert.equal(quiz.buzz(ann.id, quiz.round, 15, 0), false);
-  assert.equal(quiz.buzz(bob.id, quiz.round, 15, 0), true);
-  quiz.settle(quiz.round);
+  assert.equal(quiz.buzz(ann.id, quiz.turn, 15, 0), false);
+  assert.equal(quiz.buzz(bob.id, quiz.turn, 15, 0), true);
+  quiz.settle(quiz.turn);
   quiz.markWrong(20, everyone);
   assert.equal(quiz.phase, 'result');
   assert.equal(quiz.winner, null);
@@ -69,15 +69,15 @@ test('correct answers score, and restart clears scores', () => {
   const [quiz, ann] = setup('Ann');
   quiz.addQuestion('Q1', 'A1');
   quiz.start(0);
-  quiz.buzz(ann.id, quiz.round, 5, 0);
-  quiz.settle(quiz.round);
+  quiz.buzz(ann.id, quiz.turn, 5, 0);
+  quiz.settle(quiz.turn);
   quiz.markCorrect();
   quiz.markCorrect();
   assert.equal(ann.score, 1);
   quiz.finish();
   quiz.restart();
   assert.equal(ann.score, 0);
-  assert.equal(quiz.questions[0].asked, false);
+  assert.equal(quiz.rounds[0].questions[0].asked, false);
 });
 
 test('names are cleaned and must be unique', () => {
@@ -92,8 +92,8 @@ test('a new name keeps the score and shows everywhere, even mid-answer', () => {
   const [quiz, ann, bob] = setup('Ann', 'Bob');
   ann.score = 3;
   quiz.start(0);
-  quiz.buzz(ann.id, quiz.round, 5, 0);
-  quiz.settle(quiz.round);
+  quiz.buzz(ann.id, quiz.turn, 5, 0);
+  quiz.settle(quiz.turn);
   quiz.join('token-Bob', 'Bobby');
   assert.equal(quiz.winner.name, 'Ann');
   assert.ok(quiz.join('token-Ann', 'bobby').error);
@@ -110,8 +110,8 @@ test('players and the TV get the question at once but the answer only at the end
   assert.ok(!see('tv').includes('SECRET'));
   assert.ok(!see('player').includes('SECRET'));
   for (const role of ['tv', 'player']) assert.ok(see(role).includes('Q1'));
-  quiz.buzz(ann.id, quiz.round, 5, 0);
-  quiz.settle(quiz.round);
+  quiz.buzz(ann.id, quiz.turn, 5, 0);
+  quiz.settle(quiz.turn);
   for (const role of ['tv', 'player']) assert.ok(!see(role).includes('SECRET'));
   for (const role of ['tv', 'player', 'host']) assert.ok(!see(role).includes('token-Ann'));
   quiz.close();
@@ -121,19 +121,81 @@ test('players and the TV get the question at once but the answer only at the end
 test('removing the player who is answering frees up the question', () => {
   const [quiz, ann] = setup('Ann', 'Bob');
   quiz.start(0);
-  quiz.buzz(ann.id, quiz.round, 5, 0);
-  quiz.settle(quiz.round);
+  quiz.buzz(ann.id, quiz.turn, 5, 0);
+  quiz.settle(quiz.turn);
   quiz.removePlayer(ann.id, everyone);
   assert.equal(quiz.phase, 'open');
 });
 
-test('a saved quiz comes back with a fresh round', () => {
+test('a saved quiz comes back with a fresh turn', () => {
   const [quiz, ann] = setup('Ann');
   quiz.start(5000);
   const copy = Quiz.from(JSON.parse(JSON.stringify(quiz)), 10);
   assert.equal(copy.phase, 'open');
   assert.equal(copy.openedAt, 10);
-  assert.ok(copy.buzz(ann.id, copy.round, 20, 0));
+  assert.ok(copy.buzz(ann.id, copy.turn, 20, 0));
+});
+
+test('rounds: intro, questions in order, round scores and moving on', () => {
+  const [quiz, ann, bob] = setup('Ann', 'Bob');
+  quiz.addQuestions([{ text: 'S1', round: 'Space' }, { text: 'A1', round: 'Art' }, { text: 'S2', round: 'space' }]);
+  assert.deepEqual(quiz.rounds.map((r) => [r.name, r.questions.length]), [['Space', 2], ['Art', 1]]);
+  const play = (player) => {
+    quiz.start(0);
+    quiz.buzz(player.id, quiz.turn, 5, 0);
+    quiz.startRound(); // ignored while a question is live
+    quiz.settle(quiz.turn);
+    quiz.markCorrect();
+    return quiz.current.text;
+  };
+  quiz.startRound();
+  assert.equal(quiz.phase, 'intro');
+  assert.deepEqual([play(ann), play(ann)], ['S1', 'S2']);
+  assert.equal(quiz.nextQuestion(), undefined); // does not run on into the next round
+  quiz.finishRound();
+  assert.equal(quiz.phase, 'roundEnd');
+  assert.deepEqual([ann.score, ann.roundScore], [2, 2]);
+  quiz.startRound();
+  assert.deepEqual([quiz.round.name, ann.score, ann.roundScore], ['Art', 2, 0]);
+  assert.equal(play(bob), 'A1');
+  assert.equal(quiz.round.asked, 1);
+  quiz.finishRound();
+  assert.equal(quiz.nextRound(), undefined);
+  quiz.finish();
+  assert.equal(quiz.phase, 'finished');
+  quiz.restart();
+  assert.deepEqual([quiz.round.name, quiz.round.asked, ann.roundScore], ['Space', 0, 0]);
+});
+
+test('starting a question from another round moves to that round', () => {
+  const [quiz] = setup('Ann');
+  quiz.addQuestions([{ text: 'S1', round: 'Space' }, { text: 'A1', round: 'Art' }]);
+  quiz.start(0, quiz.rounds[1].questions[0].id);
+  assert.equal(quiz.round.name, 'Art');
+});
+
+test('the round being played, and the last one left, cannot be removed', () => {
+  const [quiz] = setup('Ann');
+  const [first] = quiz.rounds;
+  quiz.removeRound(first.id);
+  assert.equal(quiz.rounds.length, 1);
+  const second = quiz.addRound('  ');
+  assert.equal(quiz.roundTitle(second), 'Round 2');
+  quiz.startRound(second.id);
+  quiz.removeRound(second.id);
+  assert.equal(quiz.rounds.length, 2);
+  quiz.removeRound(first.id);
+  assert.deepEqual(quiz.rounds, [second]);
+});
+
+test('a quiz saved before rounds existed still loads', () => {
+  const questions = [{ id: 'q1', text: 'Q1', answer: 'A', asked: true }, { id: 'q2', text: 'Q2', answer: '', asked: false }];
+  const old = { code: 'BCDF', hostKey: 'k', title: 'T', players: [{ id: 'p', name: 'Ann', score: 3 }], questions, phase: 'result', round: 4, asked: 1 };
+  const quiz = Quiz.from(old, 0);
+  assert.equal(quiz.nextQuestion().text, 'Q2');
+  assert.equal(quiz.round.asked, 1);
+  assert.equal(quiz.view('host', { isConnected: everyone }).rounds.length, 1);
+  assert.ok(!('questions' in quiz.toJSON()));
 });
 
 test('each buzzer belongs to one player', () => {
@@ -146,8 +208,8 @@ test('each buzzer belongs to one player', () => {
   for (const bad of ['nope', '__proto__', null, {}]) assert.equal(quiz.chooseBuzzer(bob.id, bad), false);
   assert.equal(quiz.view('player', { playerId: bob.id, isConnected: everyone }).taken[spare], 'Ann');
   quiz.start(0);
-  quiz.buzz(ann.id, quiz.round, 5, 0);
-  quiz.settle(quiz.round);
+  quiz.buzz(ann.id, quiz.turn, 5, 0);
+  quiz.settle(quiz.turn);
   assert.equal(quiz.view('tv', { isConnected: everyone }).winner.buzzer, spare);
   quiz.removePlayer(ann.id, everyone);
   assert.equal(quiz.chooseBuzzer(bob.id, spare), true);

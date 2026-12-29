@@ -7,7 +7,7 @@ const code = codeFromPath();
 const buzzer = $('buzzer');
 const celebrations = createCelebrations($('celebrate'), { pieces: 28 });
 let state;
-let pressedRound = 0; // the round this phone last buzzed in
+let pressedTurn = 0; // the turn this phone last buzzed in
 
 const remembered = () => { try { return localStorage.getItem('name') ?? ''; } catch { return ''; } };
 const remember = (name) => { try { localStorage.setItem('name', name); } catch { /* private mode */ } };
@@ -176,12 +176,14 @@ function look() {
   const { phase, me, winner, asked, lockedOut } = state;
   const points = `${plural(me.score, 'point')}`;
   if (phase === 'open' && lockedOut) return ['out', 'Sit this one out', 'You have had your go at this question.'];
-  if (phase === 'open' && pressedRound === state.round) return ['pressed', 'Buzzed!', 'Checking who was fastest…'];
+  if (phase === 'open' && pressedTurn === state.turn) return ['pressed', 'Buzzed!', 'Checking who was fastest…'];
   if (phase === 'open') return ['open', 'Go!', 'Hit the button if you know it.'];
   if (phase === 'locked' && me.won) return ['won', 'You’re first!', `Say your answer. You buzzed in ${seconds(winner.ms)}.`];
   if (phase === 'locked') return ['out', `${winner.name} got there first`, 'Stay ready in case they get it wrong.'];
   if (phase === 'result' && me.won) return ['won', 'Correct!', `You have ${points}.`];
   if (phase === 'result') return ['wait', winner ? `${winner.name} got it` : 'Nobody got that one', 'Next question coming up.'];
+  if (phase === 'intro') return ['wait', state.round.title, 'Get ready. The button goes live with the first question.'];
+  if (phase === 'roundEnd') return ['wait', 'End of the round', `You got ${plural(me.roundScore, 'point')} this round and have ${me.score} in total.`];
   if (phase === 'finished') return ['wait', me.rank === 1 && me.score > 0 ? 'You won!' : 'That’s the end', `You finished number ${me.rank} with ${points}.`];
   return ['wait', 'You’re in', asked ? 'Next question coming up.' : 'The button goes live when the quiz master starts a question.'];
 }
@@ -231,12 +233,12 @@ function render() {
 
 const socket = connect({ role: 'player', code }, {
   onState(next) {
-    const justOpened = next.phase === 'open' && next.canBuzz && next.round !== state?.round;
+    const justOpened = next.phase === 'open' && next.canBuzz && next.turn !== state?.turn;
     const justWon = next.phase === 'locked' && next.me?.won && state?.phase !== 'locked';
     const changed = state && state.phase !== next.phase;
     // The server is the authority: after a reconnect it knows whether we buzzed.
-    if (next.phase === 'open' && next.canBuzz) pressedRound = 0;
-    else if (next.phase === 'open' && !next.lockedOut) pressedRound = next.round;
+    if (next.phase === 'open' && next.canBuzz) pressedTurn = 0;
+    else if (next.phase === 'open' && !next.lockedOut) pressedTurn = next.turn;
     state = next;
     render();
     updatePicker();
@@ -252,9 +254,9 @@ const socket = connect({ role: 'player', code }, {
 });
 
 function buzz() {
-  if (!state?.me || state.phase !== 'open' || state.lockedOut || pressedRound === state.round) return;
-  if (!socket.send({ type: 'buzz', round: state.round })) return;
-  pressedRound = state.round;
+  if (!state?.me || state.phase !== 'open' || state.lockedOut || pressedTurn === state.turn) return;
+  if (!socket.send({ type: 'buzz', turn: state.turn })) return;
+  pressedTurn = state.turn;
   navigator.vibrate?.(30);
   render();
 }

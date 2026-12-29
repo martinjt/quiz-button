@@ -34,6 +34,13 @@ The background colour tells the room what is happening.
   </tr>
 </table>
 
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="docs/screenshots/tv-round.png" alt="TV introducing round 2 of 3, Art and music"><br>Starting a round</td>
+    <td align="center" width="50%"><img src="docs/screenshots/tv-round-end.png" alt="TV showing who won the round and the scores so far"><br>End of a round</td>
+  </tr>
+</table>
+
 #### Themes
 
 Under **TV and invites**, choose a **TV theme**: Classic, Christmas, New Year, Valentine's Day, Easter, Halloween or Birthday. It changes the colours and decorations on every open TV view straight away, even mid-question. Decorations hold still on devices set to reduce motion.
@@ -91,7 +98,26 @@ Which planet is the largest? | Jupiter
 What year did the first Chromecast go on sale? | 2013
 ```
 
-The question shows on the TV and on players' phones while it is being played. The answer is optional, and joins it on both once the question ends. CSV files use the first column for the question and the second for the answer. You can also skip the list and read your own out loud.
+Lines starting with `#` split the list into rounds:
+
+```
+# Space
+Which planet is the largest? | Jupiter
+# Art
+Who painted Guernica? | Pablo Picasso
+```
+
+The question shows on the TV and on players' phones while it is being played. The answer is optional, and joins it on both once the question ends. CSV files use the first column for the question, the second for the answer and an optional third for the round. You can also skip the list and read your own out loud.
+
+## Rounds
+
+A quiz can have up to 30 rounds, made by loading a list with headings or with **Add a round**. A round does not need written questions.
+
+- **Start round** introduces it on the TV by name. Then start its questions one at a time.
+- **Finish round** shows who won the round, with the points each player gained next to their running total.
+- You can start any round out of order, or play one again. Overall scores always carry on.
+
+With just one round, none of this appears and you go straight to the questions.
 
 ## Buzzer noises
 
@@ -103,7 +129,7 @@ Browsers may block sound until someone clicks on the TV view. The quiz master pa
 
 ## Reading questions out
 
-Set `ELEVENLABS_API_KEY` and a **Question voice** panel appears on the quiz master page. Pick a voice from your ElevenLabs account, a delivery (such as quiz master, happy, inquisitive or dramatic) and a pace. Each question is then read out on the TV as you start it, and **Read it out again** replays it. Someone buzzing cuts it off.
+Set `ELEVENLABS_API_KEY` and a **Question voice** panel appears on the quiz master page. Pick a voice from your ElevenLabs account, a delivery (such as quiz master, happy, inquisitive or dramatic) and a pace. Each round is introduced and each question read out on the TV as you start it, and **Read it out again** replays it. Someone buzzing cuts it off.
 
 - The key needs access to text to speech and to listing voices. It never leaves the server.
 - **Make all audio** (or **Make the missing 5**, if some are done) in the Questions panel generates every question in advance. Each question shows whether it has audio, with buttons to listen to it on the quiz master page and to make a new take. **Remake all** replaces the lot.

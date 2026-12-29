@@ -25,6 +25,8 @@ function tone(freq, at, length, type = 'square', volume = 0.12) {
   osc.stop(t + length);
 }
 const sounds = {
+  intro: () => [392, 523, 659].forEach((f, i) => tone(f, i * 0.12, 0.35, 'triangle', 0.3)),
+  roundEnd: () => [659, 523, 659, 784].forEach((f, i) => tone(f, i * 0.12, 0.3, 'triangle', 0.3)),
   open: () => { tone(660, 0, 0.12, 'triangle', 0.3); tone(990, 0.1, 0.25, 'triangle', 0.3); },
   locked: ({ winner }) => {
     // Playing while sound is blocked would queue it up for later.
@@ -121,10 +123,20 @@ function answerText(text) {
   return h('p', { class: `tv-reveal${size}`, vars: { word } }, h('small', {}, 'Answer'), text);
 }
 
-function scores(players, max) {
+// Names whoever is in front: "Ann wins", "Ann and Bob tie" or a crowd.
+function champions(players, key, wins, nobody) {
+  const top = Math.max(0, ...players.map((p) => p[key]));
+  const names = top > 0 ? players.filter((p) => p[key] === top).map((p) => p.name) : [];
+  const text = !names.length ? nobody : names.length > 3 ? `${names.length}-way tie!`
+    : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)} tie!` : `${names[0]} ${wins}!`;
+  return { text, top };
+}
+
+function scores(players, max, { gained = false } = {}) {
   const shown = players.slice(0, max);
   return h('ol', { class: 'scores' }, shown.map((p) =>
-    h('li', { vars: { c: p.colour } }, avatar(p), h('span', { class: 'name' }, p.name), h('strong', {}, String(p.score)))));
+    h('li', { vars: { c: p.colour } }, avatar(p), h('span', { class: 'name' }, p.name),
+      gained && p.roundScore > 0 && h('span', { class: 'gained' }, `+${p.roundScore}`), h('strong', {}, String(p.score)))));
 }
 
 function lobby(s) {
@@ -181,19 +193,37 @@ document.fonts.addEventListener('loadingdone', fitName);
 
 // Only what each screen shows, so someone joining does not replay an animation.
 function shownData(s) {
-  if (s.phase === 'open') return [s.phase, s.round, s.question];
-  if (s.phase === 'locked') return [s.phase, s.round, s.winner, s.question];
+  if (s.phase === 'intro') return [s.phase, s.round];
+  if (s.phase === 'open') return [s.phase, s.turn, s.question];
+  if (s.phase === 'locked') return [s.phase, s.turn, s.winner, s.question];
   const { theme, ...rest } = s; // changing the theme only changes colours and decorations
   return rest;
 }
 
 const winnersOf = ({ players }) => players.filter((p) => p.score > 0 && p.score === players[0].score);
+const questionLabel = ({ round }) => (round.total > 1 ? `${round.title}, question ${round.asked}` : `Question ${round.asked}`);
 
 function screen(s) {
+  if (s.phase === 'intro') {
+    const { round } = s;
+    return h('div', { class: 'tv-centre' },
+      h('p', { class: 'tv-label' }, round.named ? `Round ${round.number} of ${round.total}` : s.title),
+      bigName(round.title),
+      round.questions > 0 && h('p', { class: 'tv-answer' }, plural(round.questions, 'question')));
+  }
+  if (s.phase === 'roundEnd') {
+    const { text, top } = champions(s.players, 'roundScore', 'wins the round', 'Nobody scored');
+    return h('div', { class: 'tv-split' },
+      h('div', {},
+        h('p', { class: 'tv-label' }, `End of ${s.round.title}`),
+        h('p', { class: 'tv-headline' }, text),
+        top > 0 && h('p', { class: 'tv-answer' }, `with ${plural(top, 'point')}`)),
+      scores(s.players, 8, { gained: true }));
+  }
   if (s.phase === 'open') {
     return [
       h('div', { class: 'tv-ask' },
-        h('p', { class: 'tv-label' }, `Question ${s.asked}`),
+        h('p', { class: 'tv-label' }, questionLabel(s)),
         s.question ? questionText(s.question) : h('p', { class: 'tv-shout' }, 'Buzz now!')),
       corner(),
     ];
@@ -208,22 +238,19 @@ function screen(s) {
     return [
       h('div', { class: 'tv-split' },
         h('div', {},
-          h('p', { class: 'tv-label' }, s.winner ? 'Correct' : `Question ${s.asked}`),
+          h('p', { class: 'tv-label' }, s.winner ? 'Correct' : questionLabel(s)),
           h('p', { class: s.answer ? 'tv-outcome' : 'tv-headline' }, s.winner ? `${s.winner.name} gets the point` : 'Nobody got it'),
           s.answer && answerText(s.answer)),
         scores(s.players, 8)),
     ];
   }
   if (s.phase === 'finished') {
-    const top = s.players[0]?.score ?? 0;
-    const winners = winnersOf(s);
+    const { text, top } = champions(s.players, 'score', 'wins', 'That’s all, folks');
     return h('div', { class: 'tv-split' },
       h('div', {},
         h('p', { class: 'tv-label' }, s.title),
-        h('p', { class: 'tv-headline' }, winners.length === 0 ? 'That’s all, folks'
-          : winners.length > 3 ? `${winners.length}-way tie!`
-          : `${winners.map((p) => p.name).join(' and ')} ${winners.length > 1 ? 'tie' : 'wins'}!`),
-        winners.length > 0 && h('p', { class: 'tv-answer' }, `with ${plural(top, 'point')}`)),
+        h('p', { class: 'tv-headline' }, text),
+        top > 0 && h('p', { class: 'tv-answer' }, `with ${plural(top, 'point')}`)),
       scores(s.players, 8));
   }
   return lobby(s);
@@ -246,7 +273,7 @@ const socket = connect(hello, {
     $('crowd').className = size >= 8 ? '' : 'faces-only';
     $('crowd').style.setProperty('--size', size);
     region($('crowd'), everyone.map(({ score, ...p }) => p), () => crowd(everyone));
-    if (last && (last.phase !== s.phase || last.round !== s.round)) {
+    if (last && (last.phase !== s.phase || last.turn !== s.turn)) {
       buzzers?.stop();
       sounds[look === 'result' ? 'correct' : look]?.(s);
       if (look === 'result') celebrations.correct(s.theme);

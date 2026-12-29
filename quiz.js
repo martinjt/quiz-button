@@ -6,7 +6,8 @@ import { THEMES } from './public/themes.js';
 // The most network delay we will credit back to a player.
 export const MAX_COMPENSATION_MS = 250;
 export const MAX_PLAYERS = 200;
-export const MAX_QUESTIONS = 200;
+export const MAX_QUESTIONS = 200; // across all rounds
+export const MAX_ROUNDS = 30;
 
 const COLOURS = ['#f1f2ff', '#ff8fab', '#5ce1e6', '#b8f35d', '#ffa552', '#c8b6ff', '#7ae7b9', '#ff9b85'];
 
@@ -16,6 +17,7 @@ export const cleanText = (value, max) =>
     : '';
 
 const newId = () => randomBytes(6).toString('base64url');
+const newRound = (name = '') => ({ id: newId(), name: cleanText(name, 40), asked: 0, questions: [] });
 const compensation = (rtt) => Math.min(Math.max(rtt || 0, 0), MAX_COMPENSATION_MS);
 
 export class Quiz {
@@ -23,10 +25,12 @@ export class Quiz {
     this.code = code;
     this.hostKey = hostKey;
     this.title = title;
-    this.players = []; // { id, token, name, colour, score, photo, avatar, buzzer }, with a photo or an avatar but never both
-    this.questions = []; // { id, text, answer, asked }
-    this.phase = 'lobby'; // lobby | open | locked | result | finished
-    this.round = 0; // goes up every time buzzers open, so stale buzzes can be ignored
+    this.players = []; // { id, token, name, colour, score, roundScore, photo, avatar, buzzer }, with a photo or an avatar but never both
+    // A quiz always has at least one round. With only one, rounds stay out of sight.
+    this.rounds = [newRound()]; // { id, name, asked, questions: [{ id, text, answer, asked }] }
+    this.roundId = this.rounds[0].id; // the round being played
+    this.phase = 'lobby'; // lobby | intro | open | locked | result | roundEnd | finished
+    this.turn = 0; // goes up every time buzzers open, so stale buzzes can be ignored
     this.asked = 0;
     this.current = null; // { text, answer }
     this.lockedOut = []; // player ids that already got this question wrong
@@ -58,7 +62,7 @@ export class Quiz {
     if (this.players.length >= MAX_PLAYERS) return { error: 'This quiz is full.' };
     const used = new Set(this.players.map((p) => p.colour));
     const colour = COLOURS.find((c) => !used.has(c)) ?? COLOURS[this.players.length % COLOURS.length];
-    const player = { id: newId(), token, name, colour, score: 0, photo: null, avatar: null, buzzer: this.spareBuzzer() };
+    const player = { id: newId(), token, name, colour, score: 0, roundScore: 0, photo: null, avatar: null, buzzer: this.spareBuzzer() };
     this.players.push(player);
     return { player };
   }
@@ -90,45 +94,137 @@ export class Quiz {
 
   adjustScore(id, delta) {
     const player = this.players.find((p) => p.id === id);
-    if (player && (delta === 1 || delta === -1)) player.score += delta;
+    if (player && (delta === 1 || delta === -1)) {
+      player.score += delta;
+      player.roundScore += delta;
+    }
+  }
+
+  // ---- rounds ----
+
+  get round() {
+    return this.rounds.find((r) => r.id === this.roundId);
+  }
+
+  // A question is being played, so nothing else may start.
+  get busy() {
+    return this.phase === 'open' || this.phase === 'locked';
+  }
+
+  roundTitle(round) {
+    return round.name || `Round ${this.rounds.indexOf(round) + 1}`;
+  }
+
+  // The one to play next: the first from the lobby, otherwise the one after this.
+  nextRound() {
+    return this.phase === 'lobby' ? this.round : this.rounds[this.rounds.indexOf(this.round) + 1];
+  }
+
+  addRound(name) {
+    if (this.rounds.length >= MAX_ROUNDS) return undefined;
+    const round = newRound(name);
+    this.rounds.push(round);
+    return round;
+  }
+
+  renameRound(id, name) {
+    const round = this.rounds.find((r) => r.id === id);
+    if (round) round.name = cleanText(name, 40);
+  }
+
+  // The round being played has to stay, and so does the last one.
+  removeRound(id) {
+    const playing = id === this.roundId && this.phase !== 'lobby' && this.phase !== 'finished';
+    if (playing || this.rounds.length === 1) return;
+    this.rounds = this.rounds.filter((r) => r.id !== id);
+    if (!this.round) this.roundId = this.rounds[0].id;
+  }
+
+  // Points in this round start again from zero; the overall score carries on.
+  enterRound(round) {
+    this.roundId = round.id;
+    round.asked = 0;
+    for (const p of this.players) p.roundScore = 0;
+  }
+
+  startRound(id) {
+    const round = id ? this.rounds.find((r) => r.id === id) : this.nextRound();
+    if (this.busy || !round) return;
+    this.enterRound(round);
+    for (const q of round.questions) q.asked = false;
+    this.current = null;
+    this.winner = null;
+    this.lockedOut = [];
+    this.phase = 'intro';
+  }
+
+  finishRound() {
+    if (this.phase === 'result') this.phase = 'roundEnd';
   }
 
   // ---- questions ----
 
-  addQuestion(rawText, rawAnswer) {
+  get allQuestions() {
+    return this.rounds.flatMap((r) => r.questions);
+  }
+
+  addQuestion(rawText, rawAnswer, roundId) {
     const text = cleanText(rawText, 300);
-    if (!text || this.questions.length >= MAX_QUESTIONS) return;
-    this.questions.push({ id: newId(), text, answer: cleanText(rawAnswer, 200), asked: false });
+    if (!text || this.allQuestions.length >= MAX_QUESTIONS) return;
+    const round = this.rounds.find((r) => r.id === roundId) ?? this.rounds.at(-1);
+    round.questions.push({ id: newId(), text, answer: cleanText(rawAnswer, 200), asked: false });
   }
 
-  addQuestions(list) {
+  // Each question may name its round, which is created if there isn't one.
+  addQuestions(list, roundId) {
     if (!Array.isArray(list)) return;
-    for (const q of list.slice(0, MAX_QUESTIONS)) this.addQuestion(q?.text, q?.answer);
+    for (const q of list.slice(0, MAX_QUESTIONS)) {
+      this.addQuestion(q?.text, q?.answer, this.roundNamed(q?.round)?.id ?? roundId);
+    }
   }
 
-  clearQuestions() {
-    this.questions = [];
+  roundNamed(rawName) {
+    const name = cleanText(rawName, 40);
+    if (!name) return undefined;
+    const found = this.rounds.find((r) => this.roundTitle(r).toLowerCase() === name.toLowerCase());
+    if (found) return found;
+    // The blank round every quiz starts with is there to be used first.
+    const blank = this.rounds.find((r) => !r.name && !r.questions.length && !r.asked);
+    if (!blank) return this.addRound(name);
+    blank.name = name;
+    return blank;
   }
 
   removeQuestion(id) {
-    this.questions = this.questions.filter((q) => q.id !== id);
+    for (const r of this.rounds) r.questions = r.questions.filter((q) => q.id !== id);
+  }
+
+  clearQuestions() {
+    if (this.busy) return;
+    this.rounds = [newRound()];
+    this.roundId = this.rounds[0].id;
   }
 
   nextQuestion() {
-    return this.questions.find((q) => !q.asked);
+    return this.round.questions.find((q) => !q.asked);
   }
 
-  // ---- a round ----
+  // ---- a question ----
 
   // Starts the given question, else the next unasked one, else an unwritten
   // question the quiz master is reading out loud.
   start(now, questionId) {
-    if (this.phase === 'open' || this.phase === 'locked') return;
+    if (this.busy) return;
     const question = questionId
-      ? this.questions.find((q) => q.id === questionId)
+      ? this.allQuestions.find((q) => q.id === questionId)
       : this.nextQuestion();
     if (questionId && !question) return;
-    if (question) question.asked = true;
+    if (question) {
+      const round = this.rounds.find((r) => r.questions.includes(question));
+      if (round.id !== this.roundId) this.enterRound(round);
+      question.asked = true;
+    }
+    this.round.asked += 1;
     this.current = { text: question?.text ?? '', answer: question?.answer ?? '' };
     this.asked += 1;
     this.lockedOut = [];
@@ -137,7 +233,7 @@ export class Quiz {
 
   open(now) {
     this.phase = 'open';
-    this.round += 1;
+    this.turn += 1;
     this.openedAt = now;
     this.buzzes = [];
     this.winner = null;
@@ -154,8 +250,8 @@ export class Quiz {
   // Players are ranked on reaction time, not arrival time: the "go" message and
   // the buzz both cross the network, so one round trip is subtracted. The round
   // trip is measured by the server; nothing the phone claims is trusted.
-  buzz(playerId, round, now, rtt) {
-    if (round !== this.round || !this.canBuzz(playerId)) return false;
+  buzz(playerId, turn, now, rtt) {
+    if (turn !== this.turn || !this.canBuzz(playerId)) return false;
     if (!this.players.some((p) => p.id === playerId)) return false;
     this.buzzes.push({ id: playerId, ms: Math.max(0, now - this.openedAt - compensation(rtt)) });
     return true;
@@ -167,8 +263,8 @@ export class Quiz {
     return Math.max(0, ...rtts.map(compensation));
   }
 
-  settle(round) {
-    if (this.phase !== 'open' || round !== this.round || !this.buzzes.length) return false;
+  settle(turn) {
+    if (this.phase !== 'open' || turn !== this.turn || !this.buzzes.length) return false;
     const best = this.buzzes.reduce((a, b) => (b.ms < a.ms ? b : a));
     const { id, name, colour, buzzer } = this.players.find((p) => p.id === best.id);
     this.winner = { id, name, colour, buzzer, ms: Math.round(best.ms) };
@@ -202,19 +298,23 @@ export class Quiz {
   }
 
   finish() {
-    if (this.phase === 'lobby' || this.phase === 'result') this.phase = 'finished';
+    if (!this.busy) this.phase = 'finished';
   }
 
   // Same players, same questions, scores back to zero.
   restart() {
     this.phase = 'lobby';
     this.asked = 0;
+    this.roundId = this.rounds[0].id;
     this.current = null;
     this.winner = null;
     this.lockedOut = [];
     this.buzzes = [];
-    for (const p of this.players) p.score = 0;
-    for (const q of this.questions) q.asked = false;
+    for (const p of this.players) p.score = p.roundScore = 0;
+    for (const round of this.rounds) {
+      round.asked = 0;
+      for (const q of round.questions) q.asked = false;
+    }
   }
 
   // ---- what each screen is allowed to see ----
@@ -229,8 +329,16 @@ export class Quiz {
       title: this.title,
       theme: this.theme,
       phase: this.phase,
-      round: this.round,
+      turn: this.turn,
       asked: this.asked,
+      round: {
+        title: this.roundTitle(this.round),
+        named: Boolean(this.round.name),
+        number: this.rounds.indexOf(this.round) + 1,
+        total: this.rounds.length,
+        asked: this.round.asked,
+        questions: this.round.questions.length,
+      },
       winner: this.winner && { ...this.winner, ...pictureOf(this.winner.id) },
     };
     const question = this.current?.text ?? '';
@@ -244,19 +352,25 @@ export class Quiz {
         ...base,
         question,
         answer,
-        me: { name: me.name, colour: me.colour, photo: me.photo, avatar: me.avatar, buzzer: me.buzzer, score: me.score, rank, won: this.winner?.id === me.id },
+        me: { name: me.name, colour: me.colour, photo: me.photo, avatar: me.avatar, buzzer: me.buzzer, score: me.score, roundScore: me.roundScore, rank, won: this.winner?.id === me.id },
         taken: Object.fromEntries(this.players.filter((p) => p !== me && p.buzzer).map((p) => [p.buzzer, p.name])),
         canBuzz: this.canBuzz(me.id),
         lockedOut: this.lockedOut.includes(me.id),
       };
     }
     const players = this.players
-      .map(({ id, name, colour, score, photo, avatar, buzzer }) => ({
-        id, name, colour, score, photo, avatar, buzzer, connected: isConnected(id), lockedOut: this.lockedOut.includes(id),
+      .map(({ id, name, colour, score, roundScore, photo, avatar, buzzer }) => ({
+        id, name, colour, score, roundScore, photo, avatar, buzzer, connected: isConnected(id), lockedOut: this.lockedOut.includes(id),
       }))
       .sort((a, b) => b.score - a.score);
     const view = { ...base, players, question, answer };
-    return role === 'host' ? { ...view, questions: this.questions } : view;
+    if (role !== 'host') return view;
+    return {
+      ...view,
+      roundId: this.roundId,
+      nextRoundId: this.nextRound()?.id ?? null,
+      rounds: this.rounds.map((r) => ({ ...r, title: this.roundTitle(r) })),
+    };
   }
 
   // ---- persistence ----
@@ -266,10 +380,17 @@ export class Quiz {
   }
 
   static from(data, now) {
-    const quiz = Object.assign(new Quiz(data), data);
+    const { questions, round: oldTurn, ...rest } = data;
+    const quiz = Object.assign(new Quiz(data), rest);
+    if (!data.rounds) { // saved before quizzes had rounds
+      quiz.turn = oldTurn ?? 0;
+      quiz.round.questions = questions ?? [];
+      quiz.round.asked = quiz.asked;
+      for (const p of quiz.players) p.roundScore = p.score;
+    }
     // Saved before buzzers had sounds, or with one that has since been dropped.
     for (const p of quiz.players) if (!buzzerById(p.buzzer)) p.buzzer = quiz.spareBuzzer();
-    // The clock restarted with the process, so a live round begins again.
+    // The clock restarted with the process, so a live question begins again.
     if (quiz.phase === 'open') quiz.open(now);
     return quiz;
   }

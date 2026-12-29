@@ -188,7 +188,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
     return {
       error: voiceErrors.get(quiz) ?? '',
       job: total ? { done, total, stopping } : null,
-      clips: Object.fromEntries(quiz.questions.map((q) => [q.id, voice.status(q.text, quiz.voice)])),
+      clips: Object.fromEntries(quiz.allQuestions.map((q) => [q.id, voice.status(q.text, quiz.voice)])),
     };
   }
 
@@ -234,7 +234,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
   async function makeAllAudio(quiz, fresh) {
     if (audioJobs.has(quiz)) return;
     const choice = quiz.voice;
-    const texts = new Set(quiz.questions.map((q) => q.text));
+    const texts = new Set(quiz.allQuestions.map((q) => q.text));
     const queue = [...texts].filter((text) => fresh || !voice.status(text, choice).id);
     if (!queue.length) return;
     const job = { done: 0, total: queue.length, failed: 0, stopping: false };
@@ -243,7 +243,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
       // Whatever stops one usually stops them all, so do not keep trying.
       while (queue.length && !job.stopping && job.failed < AUDIO_MAX_FAILURES && quiz.voice === choice) {
         const text = queue.shift();
-        const wanted = quiz.questions.some((q) => q.text === text);
+        const wanted = quiz.allQuestions.some((q) => q.text === text);
         if (wanted && !await speak(quiz, text, { fresh, retry: true })) job.failed += 1;
         job.done += 1;
       }
@@ -257,7 +257,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
     if (!voice || !quiz.voice) return;
     if (msg.type === 'makeAllAudio') makeAllAudio(quiz, msg.fresh === true);
     if (msg.type === 'makeAudio') {
-      const question = quiz.questions.find((q) => q.id === msg.id);
+      const question = quiz.allQuestions.find((q) => q.id === msg.id);
       if (question) speak(quiz, question.text, { fresh: true });
     }
     if (msg.type === 'stopAudio' && audioJobs.has(quiz)) {
@@ -268,19 +268,31 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
 
   // Has the next question ready before it is needed, so it plays instantly.
   function prepareNext(quiz) {
-    const next = quiz.nextQuestion();
-    if (voice && quiz.voice && next) speak(quiz, next.text);
+    if (!voice || !quiz.voice) return;
+    const round = quiz.nextRound();
+    const next = quiz.nextQuestion() ?? round?.questions.find((q) => !q.asked);
+    if (next) speak(quiz, next.text);
+    // From the lobby or the end of a round, an introduction comes first.
+    if (quiz.rounds.length > 1 && round && !(quiz.phase !== 'lobby' && quiz.nextQuestion())) speak(quiz, introduce(quiz, round));
+  }
+
+  function introduce(quiz, round) {
+    const number = `Round ${quiz.rounds.indexOf(round) + 1}`;
+    const title = quiz.roundTitle(round);
+    return title.toLowerCase().startsWith('round') ? `${title}.` : `${number}. ${title}.`;
   }
 
   async function readOut(quiz, { replay = false } = {}) {
-    if (!voice || !quiz.voice || !quiz.current?.text) return;
-    if (quiz.phase !== 'open' && !(replay && quiz.phase === 'locked')) return;
-    const { asked, round } = quiz;
-    const id = await speak(quiz, quiz.current.text, { retry: replay });
+    if (!voice || !quiz.voice) return;
+    if (!['intro', 'open'].includes(quiz.phase) && !(replay && quiz.phase === 'locked')) return;
+    const text = quiz.phase === 'intro' ? introduce(quiz, quiz.round) : quiz.current?.text;
+    if (!text) return;
+    const { asked, turn, phase, roundId } = quiz;
+    const id = await speak(quiz, text, { retry: replay });
     // Making the audio can take a moment. Stay quiet if the game has moved on.
     const current = replay
-      ? quiz.asked === asked && (quiz.phase === 'open' || quiz.phase === 'locked')
-      : quiz.round === round && quiz.phase === 'open';
+      ? quiz.asked === asked && quiz.roundId === roundId && (quiz.busy || quiz.phase === phase)
+      : quiz.turn === turn && quiz.phase === phase && quiz.roundId === roundId;
     if (id && current) for (const ws of tvsOf(quiz)) send(ws, { type: 'say', id });
   }
 
@@ -300,14 +312,14 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
 
   // ---- game actions ----
 
-  function handleBuzz(quiz, ws, round) {
+  function handleBuzz(quiz, ws, turn) {
     const arrived = now();
-    if (!quiz.buzz(ws.playerId, round, arrived, ws.rtt)) return;
-    send(ws, { type: 'buzzed', round });
+    if (!quiz.buzz(ws.playerId, turn, arrived, ws.rtt)) return;
+    send(ws, { type: 'buzzed', turn });
     if (quiz.buzzes.length > 1) return; // the first buzz already set the timer
     const waitingOn = [...room(quiz.code)].filter((s) => s.role === 'player' && quiz.canBuzz(s.playerId));
     setTimeout(() => {
-      if (quiz.settle(round)) changed(quiz);
+      if (quiz.settle(turn)) changed(quiz);
     }, quiz.settleDelay(waitingOn.map((s) => s.rtt)));
   }
 
@@ -322,14 +334,19 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
       case 'start': quiz.start(now(), typeof msg.id === 'string' ? msg.id : undefined); break;
       case 'voice': quiz.voice = cleanChoice(msg.choice); voiceErrors.delete(quiz); break;
       case 'theme': quiz.setTheme(msg.theme); break;
+      case 'startRound': quiz.startRound(typeof msg.id === 'string' ? msg.id : undefined); break;
+      case 'finishRound': quiz.finishRound(); break;
+      case 'addRound': quiz.addRound(msg.name); break;
+      case 'renameRound': quiz.renameRound(msg.id, msg.name); break;
+      case 'removeRound': quiz.removeRound(msg.id); break;
       case 'correct': quiz.markCorrect(); break;
       case 'wrong': quiz.markWrong(now(), isConnected); break;
       case 'close': quiz.close(); break;
       case 'finish': quiz.finish(); break;
       case 'restart': quiz.restart(); break;
       case 'score': quiz.adjustScore(msg.id, msg.delta); break;
-      case 'addQuestion': quiz.addQuestion(msg.text, msg.answer); break;
-      case 'addQuestions': quiz.addQuestions(msg.questions); break;
+      case 'addQuestion': quiz.addQuestion(msg.text, msg.answer, msg.roundId); break;
+      case 'addQuestions': quiz.addQuestions(msg.questions, msg.roundId); break;
       case 'clearQuestions': quiz.clearQuestions(); break;
       case 'removeQuestion': quiz.removeQuestion(msg.id); break;
       case 'removePlayer': {
@@ -342,7 +359,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
       default: return undefined;
     }
     changed(quiz);
-    if (quiz.asked > askedBefore) readOut(quiz);
+    if (quiz.asked > askedBefore || (msg.type === 'startRound' && quiz.phase === 'intro')) readOut(quiz);
     prepareNext(quiz);
     return undefined;
   }
@@ -545,7 +562,8 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
 
   const MESSAGES = new Set(['hello', 'sound', 'buzz', 'buzzer', 'voices', 'sample', 'replay', 'start', 'voice', 'theme',
     'correct', 'wrong', 'close', 'finish', 'restart', 'score', 'addQuestion', 'addQuestions', 'clearQuestions',
-    'removeQuestion', 'removePlayer', 'makeAudio', 'makeAllAudio', 'stopAudio']);
+    'removeQuestion', 'removePlayer', 'makeAudio', 'makeAllAudio', 'stopAudio',
+    'startRound', 'finishRound', 'addRound', 'renameRound', 'removeRound']);
 
   // One span per message. Names, questions and keys are never recorded.
   function handleMessage(ws, msg) {
@@ -577,7 +595,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
       ws.soundOn = msg.on === true;
       broadcast(ws.quiz);
     } else if (ws.role === 'player' && msg.type === 'buzz' && ws.playerId) {
-      handleBuzz(ws.quiz, ws, msg.round);
+      handleBuzz(ws.quiz, ws, msg.turn);
     } else if (ws.role === 'player' && msg.type === 'buzzer' && ws.playerId) {
       if (ws.quiz.chooseBuzzer(ws.playerId, msg.id)) changed(ws.quiz);
     }
