@@ -410,6 +410,15 @@ select { width: 100%; min-height: 48px; font: inherit; font-weight: 600; color: 
 .scores strong { font-variant-numeric: tabular-nums; }
 #sound { position: fixed; left: 5vw; top: 3vh; font: inherit; font-weight: 700; color: inherit; background: var(--bg); border: 2px solid currentColor; border-radius: 1.4vh; padding: .8vh 2vh; cursor: pointer; }
 
+/* Behind the text, so names and answers stay readable. */
+#celebrate { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }
+/* A halo of background colour, as some pieces are as white as the text. */
+.tv[data-phase=result] #screen *, .tv[data-phase=finished] #screen *, .play-status *, .play-main header * {
+  text-shadow: 0 0 .08em var(--bg), 0 0 .16em var(--bg), 0 0 .3em var(--bg), 0 0 .3em var(--bg), 0 0 .5em var(--bg);
+}
+.tv #screen .avatar, .play-main header .avatar, .play-status .play-answer, .play-status .play-answer * { text-shadow: none; }
+#change-buzzer { background: var(--bg); }
+
 /* ---- TV themes ----
    The background still says what is happening, so each theme needs four colours
    that are easy to tell apart. --open sits behind dark text, the rest behind white. */

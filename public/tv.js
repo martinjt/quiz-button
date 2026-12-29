@@ -1,4 +1,5 @@
 import { createBuzzerPlayer } from './buzzers.js';
+import { createCelebrations } from './celebrate.js';
 import { $, appUrl, avatar, codeFromPath, connect, h, joinUrl, keepAwake, plural, qr, region, seconds, withoutScheme } from './common.js';
 import { decor } from './decor.js';
 
@@ -33,6 +34,35 @@ const sounds = {
   correct: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.3, 'triangle', 0.3)),
   nobody: () => { tone(220, 0, 0.25, 'triangle', 0.3); tone(165, 0.2, 0.45, 'triangle', 0.3); },
 };
+
+// ---- celebrations ----
+
+// A burst of noise that gets duller as it dies away: a thump or a crackle.
+let noise;
+function boom(length, from, to, volume) {
+  if (audio?.state !== 'running') return;
+  if (!noise) {
+    noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+    const samples = noise.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+  }
+  const source = audio.createBufferSource();
+  const filter = audio.createBiquadFilter();
+  const gain = audio.createGain();
+  const t = audio.currentTime;
+  source.buffer = noise;
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(from, t);
+  filter.frequency.exponentialRampToValueAtTime(to, t + length);
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + length);
+  source.connect(filter).connect(gain).connect(audio.destination);
+  source.start(t);
+  source.stop(t + length);
+}
+const celebrations = createCelebrations($('celebrate'), {
+  bang: (kind) => (kind === 'cannon' ? boom(0.5, 2400, 90, 0.5) : boom(0.8, 900, 120, 0.22)),
+});
 
 // The browser may hold sound back until someone clicks. The quiz master is told
 // too, since nobody may be near the TV.
@@ -157,6 +187,8 @@ function shownData(s) {
   return rest;
 }
 
+const winnersOf = ({ players }) => players.filter((p) => p.score > 0 && p.score === players[0].score);
+
 function screen(s) {
   if (s.phase === 'open') {
     return [
@@ -184,7 +216,7 @@ function screen(s) {
   }
   if (s.phase === 'finished') {
     const top = s.players[0]?.score ?? 0;
-    const winners = top > 0 ? s.players.filter((p) => p.score === top) : [];
+    const winners = winnersOf(s);
     return h('div', { class: 'tv-split' },
       h('div', {},
         h('p', { class: 'tv-label' }, s.title),
@@ -217,6 +249,9 @@ const socket = connect(hello, {
     if (last && (last.phase !== s.phase || last.round !== s.round)) {
       buzzers?.stop();
       sounds[look === 'result' ? 'correct' : look]?.(s);
+      if (look === 'result') celebrations.correct(s.theme);
+      else if (look === 'finished' && winnersOf(s).length) celebrations.winner(s.theme);
+      else celebrations.stop();
     }
     for (const p of s.players) buzzers?.prepare(p.buzzer); // so it plays the instant they buzz
     last = s;

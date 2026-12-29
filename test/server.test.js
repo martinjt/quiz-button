@@ -180,6 +180,9 @@ test('the quiz master picks the TV theme, and it survives a restart', async () =
   assert.equal((await tv.until((s) => s.phase)).theme, 'classic');
   host.send({ type: 'theme', theme: 'christmas' });
   await tv.until((s) => s.theme === 'christmas');
+  const phone = client({ role: 'player', code }, await join(code, 'Ada'));
+  assert.equal((await phone.until((s) => s.me)).theme, 'christmas'); // for its celebrations
+  phone.close();
   for (const theme of ['nope', 'toString', ['halloween'], null]) host.send({ type: 'theme', theme });
   host.send({ type: 'addQuestion', text: 'sent after the bad themes' });
   assert.equal((await host.until((s) => s.questions?.length)).theme, 'christmas');

@@ -1,9 +1,11 @@
 import { AVATARS } from './avatars.js';
 import { BUZZERS, buzzerById, createBuzzerPlayer } from './buzzers.js';
+import { createCelebrations } from './celebrate.js';
 import { $, appUrl, avatar, codeFromPath, connect, h, keepAwake, plural, post, region, seconds, showError } from './common.js';
 
 const code = codeFromPath();
 const buzzer = $('buzzer');
+const celebrations = createCelebrations($('celebrate'), { pieces: 28 });
 let state;
 let pressedRound = 0; // the round this phone last buzzed in
 
@@ -231,12 +233,19 @@ const socket = connect({ role: 'player', code }, {
   onState(next) {
     const justOpened = next.phase === 'open' && next.canBuzz && next.round !== state?.round;
     const justWon = next.phase === 'locked' && next.me?.won && state?.phase !== 'locked';
+    const changed = state && state.phase !== next.phase;
     // The server is the authority: after a reconnect it knows whether we buzzed.
     if (next.phase === 'open' && next.canBuzz) pressedRound = 0;
     else if (next.phase === 'open' && !next.lockedOut) pressedRound = next.round;
     state = next;
     render();
     updatePicker();
+    if (changed) {
+      const { phase, me, theme } = next;
+      if (phase === 'result' && me?.won) celebrations.correct(theme);
+      else if (phase === 'finished' && me?.rank === 1 && me.score > 0) celebrations.winner(theme);
+      else celebrations.stop();
+    }
     if (justOpened) navigator.vibrate?.(40);
     if (justWon) navigator.vibrate?.([80, 60, 160]);
   },
