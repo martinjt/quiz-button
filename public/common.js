@@ -24,10 +24,12 @@ export function region(el, data, draw) {
   el.replaceChildren(...[draw()].flat().filter(Boolean));
 }
 
-// A player's photo, or their initial on their colour.
-export function avatar({ name, colour, photo }) {
+// A player's photo or chosen avatar, or their initial, on their colour.
+export function avatar({ name, colour, photo, avatar: picked }) {
   return h('span', { class: 'avatar', vars: { c: colour }, 'aria-hidden': 'true' },
-    photo ? h('img', { src: `/photos/${photo}.jpg`, alt: '' }) : [...name][0].toUpperCase());
+    photo ? h('img', { src: `/photos/${photo}.jpg`, alt: '' })
+      : picked ? h('img', { src: `/avatars/${picked}.svg`, alt: '' })
+      : [...name][0].toUpperCase());
 }
 
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;

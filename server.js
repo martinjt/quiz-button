@@ -5,6 +5,7 @@ import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { AVATARS } from './public/avatars.js';
 import { Quiz, cleanText } from './quiz.js';
 import { DELIVERIES, PACES, cleanChoice, createVoice } from './voice.js';
 
@@ -33,8 +34,8 @@ function loadAssets() {
     return { body: readFileSync(file), type };
   };
   const assets = new Map();
-  for (const name of ['app.css', 'common.js', 'home.js', 'host.js', 'play.js', 'questions.js', 'tv.js', 'favicon.svg',
-    'home.html', 'host.html', 'play.html', 'tv.html']) {
+  for (const name of ['app.css', 'avatars.js', 'common.js', 'home.js', 'host.js', 'play.js', 'questions.js', 'tv.js', 'favicon.svg',
+    'home.html', 'host.html', 'play.html', 'tv.html', ...AVATARS.map((name) => `avatars/${name}.svg`)]) {
     assets.set(`/${name}`, read(path.join(root, 'public', name)));
   }
   const packageDir = (name) => path.join(root, 'node_modules', name);
@@ -310,6 +311,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
     if (!player.photo && photos.size >= MAX_PHOTOS) return json(res, 503, { error: 'There is no room for more photos right now.' });
     const old = player.photo;
     player.photo = addPhoto(bytes);
+    player.avatar = null;
     dropPhoto(old);
     changed(quiz);
     return json(res, 200, { ok: true });
@@ -339,6 +341,19 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
       quizzes.set(quiz.code, quiz);
       saveSoon();
       return json(res, 201, { code: quiz.code, hostKey: quiz.hostKey });
+    }
+
+    const pick = /^\/api\/quizzes\/([A-Za-z]{4})\/avatar$/.exec(pathname);
+    if (pick) {
+      const quiz = quizzes.get(pick[1].toUpperCase());
+      const player = quiz?.playerByToken(readCookie(req));
+      if (!player) return json(res, 403, { error: 'Join the quiz before picking an avatar.' });
+      if (!AVATARS.includes(body.avatar)) return json(res, 400, { error: 'Pick one of the avatars shown.' });
+      dropPhoto(player.photo);
+      player.photo = null;
+      player.avatar = body.avatar;
+      changed(quiz);
+      return json(res, 200, { ok: true });
     }
 
     const join = /^\/api\/quizzes\/([A-Za-z]{4})\/join$/.exec(pathname);
@@ -397,7 +412,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
     res.writeHead(200, {
       'content-type': asset.type,
       'content-length': asset.body.length,
-      'cache-control': pathname === '/font.woff2' ? 'public, max-age=604800' : 'no-cache',
+      'cache-control': pathname === '/font.woff2' || pathname.startsWith('/avatars/') ? 'public, max-age=604800' : 'no-cache',
       'content-security-policy':
         "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
     });

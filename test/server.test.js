@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { WebSocket } from 'ws';
+import { AVATARS } from '../public/avatars.js';
 import { createApp } from '../server.js';
 
 let app;
@@ -112,6 +113,38 @@ test('photos: only for players, only JPEGs, kept over a restart, gone with the p
   await host.until((s) => s.players.length === 0);
   assert.equal((await get(second)).status, 404);
   host.close();
+});
+
+test('avatars: only for players, only from the list, and they swap with photos', async () => {
+  const { code, hostKey } = await (await post('/api/quizzes', {})).json();
+  const cookie = await join(code, 'Ann');
+  const pick = async (avatar, headers = { cookie }) => (await fetch(`http://${base}/api/quizzes/${code}/avatar`, {
+    method: 'POST', body: JSON.stringify({ avatar }), headers: { 'content-type': 'application/json', ...headers },
+  })).status;
+  assert.equal(await pick('fox', {}), 403);
+  for (const bad of ['../app.css', 'FOX', '', null, ['fox']]) assert.equal(await pick(bad), 400);
+  assert.equal(await pick('fox'), 200);
+
+  const host = client({ role: 'host', code, key: hostKey });
+  await host.until((s) => s.players?.[0]?.avatar === 'fox');
+  await fetch(`http://${base}/api/quizzes/${code}/photo`, {
+    method: 'POST', headers: { 'content-type': 'image/jpeg', cookie }, body: Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+  });
+  const { photo } = (await host.until((s) => s.players[0].photo && !s.players[0].avatar)).players[0];
+  assert.equal(await pick('owl'), 200);
+  await host.until((s) => s.players[0].avatar === 'owl' && !s.players[0].photo);
+  assert.equal((await fetch(`http://${base}/photos/${photo}.jpg`)).status, 404); // the photo is deleted
+
+  await app.close();
+  await listen();
+  const ann = client({ role: 'player', code }, cookie);
+  assert.equal((await ann.until((s) => s.me)).me.avatar, 'owl');
+  ann.close();
+  for (const name of AVATARS) {
+    const res = await fetch(`http://${base}/avatars/${name}.svg`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('content-type'), 'image/svg+xml');
+  }
 });
 
 test('a full question list loads in one go and runs in order', async () => {
