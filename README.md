@@ -180,7 +180,7 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-`v1.2.3` is published as `1.2.3`, `1.2` and `latest`.
+`v1.2.3` is published as `1.2.3`, `1.2` and `latest`. Every page shows the version in its corner, or `dev` if the image was not built from a tag.
 
 ## Chromecast
 

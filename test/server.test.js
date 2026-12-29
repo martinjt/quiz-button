@@ -305,6 +305,20 @@ test('audio covers every round, and introductions are ready before they are need
   }
 });
 
+test('every page shows the version', async () => {
+  const tagged = createApp({ version: 'v1.2.3' });
+  await new Promise((resolve) => tagged.server.listen(0, '127.0.0.1', resolve));
+  const page = async (origin, url) => (await fetch(`http://${origin}${url}`)).text();
+  try {
+    for (const url of ['/', '/BCDF', '/tv/BCDF', '/host/BCDF']) {
+      assert.match(await page(`127.0.0.1:${tagged.server.address().port}`, url), /<p class="version">v1\.2\.3<\/p>/);
+      assert.match(await page(base, url), /<p class="version">dev<\/p>/);
+    }
+  } finally {
+    await tagged.close();
+  }
+});
+
 test('runs under a path when the public URL has one', async () => {
   const sub = createApp({ publicUrl: 'https://example.com/quiz' });
   await new Promise((resolve) => sub.server.listen(0, '127.0.0.1', resolve));
