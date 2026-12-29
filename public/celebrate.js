@@ -1,4 +1,4 @@
-import { ART, PARTY, fill, line, oval } from '/decor.js';
+import { ART, PARTY, fill, line, oval } from './decor.js';
 
 // Confetti cannons and end-of-quiz showpieces, drawn on a canvas behind the
 // text. Every theme has its own cannons, things to fire and finale.

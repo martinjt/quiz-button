@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
+import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -11,12 +12,12 @@ import { createApp } from '../server.js';
 let app;
 let base;
 const dataDir = mkdtempSync(path.join(tmpdir(), 'quiz-'));
-const listen = async () => {
-  app = createApp({ dataDir });
+const listen = async (options) => {
+  app = createApp({ dataDir, ...options });
   await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
   base = `127.0.0.1:${app.server.address().port}`;
 };
-before(listen);
+before(() => listen());
 after(async () => { await app.close(); rmSync(dataDir, { recursive: true }); });
 
 const post = (url, body) => fetch(`http://${base}${url}`, {
@@ -216,4 +217,83 @@ test('pages, bad input and unknown quizzes', async () => {
   assert.equal(await status('/api/quizzes', { method: 'POST', body: '{}' }), 415);
   assert.equal((await post('/api/quizzes', null)).status, 400);
   assert.equal((await post('/api/quizzes/ZZZZ/join', { name: 'x' })).status, 404);
+});
+
+test('the quiz master makes, remakes and hears audio for every question', async () => {
+  let broken = false;
+  const spoken = [];
+  const eleven = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const c of req) body += c;
+    spoken.push(JSON.parse(body).text);
+    res.writeHead(broken ? 500 : 200).end(broken ? '{}' : `take ${spoken.length}`);
+  });
+  await new Promise((resolve) => eleven.listen(0, '127.0.0.1', resolve));
+  await app.close();
+  await listen({ elevenLabs: { apiKey: 'secret', baseUrl: `http://127.0.0.1:${eleven.address().port}` } });
+  try {
+    const { code, hostKey } = await (await post('/api/quizzes', {})).json();
+    const host = client({ role: 'host', code, key: hostKey });
+    const list = ['One?', 'Two?', 'Three?', 'Four?', 'Five?'];
+    await host.until((m) => m.questions);
+    host.send({ type: 'makeAllAudio' }); // no voice yet, so nothing happens
+    host.send({ type: 'addQuestions', questions: list.map((text) => ({ text })) });
+    assert.equal((await host.until((s) => s.questions?.length === 5)).voice.audio, null);
+    host.send({ type: 'voice', choice: { id: 'voice12345' } });
+    const settled = (ok) => host.until((m) => {
+      const audio = m.audio ?? m.voice?.audio;
+      const clips = Object.values(audio?.clips ?? {});
+      return clips.length === 5 && !audio.job && clips.every((c) => !c.making) && ok(clips);
+    }).then((m) => Object.values((m.audio ?? m.voice.audio).clips));
+
+    host.send({ type: 'makeAllAudio' });
+    const first = await settled((clips) => clips.every((c) => c.id));
+    assert.deepEqual([...spoken].sort(), [...list].sort()); // each one paid for once
+    assert.match(await (await fetch(`http://${base}/audio/${first[0].id}.mp3`)).text(), /^take/);
+
+    host.send({ type: 'makeAllAudio', fresh: true });
+    const second = await settled((clips) => clips.every((c, i) => c.id && c.id !== first[i].id));
+    assert.equal(spoken.length, 10);
+    assert.equal((await fetch(`http://${base}/audio/${first[0].id}.mp3`)).status, 404);
+
+    broken = true;
+    host.send({ type: 'makeAllAudio', fresh: true });
+    const third = await settled((clips) => clips.some((c) => c.error));
+    assert.deepEqual(third.map((c) => c.id), second.map((c) => c.id)); // nothing lost
+    assert.ok(spoken.length <= 14, 'gave up early');
+    host.close();
+  } finally {
+    eleven.close();
+    eleven.closeAllConnections();
+  }
+});
+
+test('runs under a path when the public URL has one', async () => {
+  const sub = createApp({ publicUrl: 'https://example.com/quiz' });
+  await new Promise((resolve) => sub.server.listen(0, '127.0.0.1', resolve));
+  const origin = `127.0.0.1:${sub.server.address().port}`;
+  const get = (url) => fetch(`http://${origin}${url}`, { redirect: 'manual' });
+  try {
+    assert.equal((await get('/quiz')).headers.get('location'), '/quiz/');
+    for (const url of ['/quiz/', '/quiz/BCDF', '/quiz/app.css', '/healthz']) assert.equal((await get(url)).status, 200);
+    assert.equal((await get('/quizzes/')).status, 404);
+    // Everything a page links to must resolve inside the path.
+    for (const page of ['/quiz/', '/quiz/BCDF', '/quiz/host/BCDF', '/quiz/tv/BCDF']) {
+      const html = await (await get(page)).text();
+      for (const [, link] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
+        const { pathname } = new URL(link, `http://${origin}${page}`);
+        assert.match(pathname, /^\/quiz\//);
+        assert.equal((await get(pathname)).status, 200, `${page} links to ${link}`);
+      }
+    }
+    const headers = { 'content-type': 'application/json' };
+    const { code } = await (await fetch(`http://${origin}/quiz/api/quizzes`, { method: 'POST', headers, body: '{}' })).json();
+    const joined = await fetch(`http://${origin}/quiz/api/quizzes/${code}/join`, { method: 'POST', headers, body: '{"name":"Ann"}' });
+    assert.match(joined.headers.get('set-cookie'), /Path=\/quiz\/;/);
+    const ws = new WebSocket(`ws://${origin}/quiz/ws`);
+    await new Promise((resolve, reject) => { ws.on('open', resolve); ws.on('error', reject); });
+    ws.close();
+  } finally {
+    await sub.close();
+  }
 });

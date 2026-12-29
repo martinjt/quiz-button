@@ -1,7 +1,7 @@
-import { buzzerById } from '/buzzers.js';
-import { $, avatar, codeFromPath, connect, h, joinUrl, keepAwake, plural, qr, region, seconds, showError, withoutScheme } from '/common.js';
-import { parseQuestions } from '/questions.js';
-import { THEMES } from '/themes.js';
+import { buzzerById } from './buzzers.js';
+import { $, appUrl, avatar, codeFromPath, connect, h, joinUrl, keepAwake, plural, qr, region, seconds, showError, withoutScheme } from './common.js';
+import { parseQuestions } from './questions.js';
+import { THEMES } from './themes.js';
 
 const MAX_QUESTIONS = 200; // the server's limit for one quiz
 
@@ -69,7 +69,8 @@ function playerRow(p) {
 function questionRow(q, i, canStart) {
   return h('li', { class: q.asked ? 'asked' : '' },
     h('span', { class: 'number' }, String(i + 1)),
-    h('span', { class: 'name' }, q.text, q.answer && h('small', {}, q.answer)),
+    h('span', { class: 'name' }, q.text, q.answer && h('small', {}, q.answer), h('small', { id: `note-${q.id}`, class: 'audio-note' })),
+    h('span', { id: `audio-${q.id}`, class: 'audio' }),
     button('step wide', q.asked ? 'Ask again' : 'Start', act('start', { id: q.id }), { disabled: !canStart, 'aria-label': `Start: ${q.text}` }),
     button('step', '×', act('removeQuestion', { id: q.id }), { 'aria-label': `Delete: ${q.text}` }));
 }
@@ -98,10 +99,12 @@ function render(s) {
       })),
     ] : undefined);
   loaded = s.questions.length;
+  questions = s.questions;
   if (document.activeElement !== $('theme')) $('theme').value = s.theme;
   // With a question voice on, its own panel says this.
   $('sound-warning').hidden = s.voice.tv !== 'blocked' || Boolean(s.voice.choice);
   renderVoice(s.voice);
+  renderAudio();
 }
 
 $('add').addEventListener('submit', (e) => {
@@ -143,16 +146,23 @@ function renderVoice(next) {
   }
   $('voice-style').hidden = $('sample').hidden = !voice.choice;
   if (voicesReady) {
-    const { id = '', delivery = 'host', pace = 'normal' } = voice.choice ?? {};
+    const { id = '', delivery = 'quizmaster', pace = 'normal' } = voice.choice ?? {};
     [id, delivery, pace].forEach((value, i) => { if (document.activeElement !== picks[i]) picks[i].value = value; });
   }
   warnVoice();
 }
 
 function onMessage(msg) {
+  if (msg.type === 'audio') {
+    voice.audio = msg.audio;
+    voice.error = msg.audio?.error ?? '';
+    warnVoice();
+    renderAudio();
+    return;
+  }
   if (msg.type === 'sample') {
     $('sample').disabled = false;
-    if (msg.id) new Audio(`/audio/${msg.id}.mp3`).play().catch(() => {});
+    if (msg.id) play(msg.id);
   }
   if (msg.type !== 'voices') return;
   if (msg.error) {
@@ -181,6 +191,71 @@ for (const select of picks) {
 $('sample').addEventListener('click', () => {
   $('sample').disabled = socket.send({ type: 'sample' });
 });
+
+// ---- audio for each question ----
+
+let questions = [];
+const player = new Audio();
+let playing; // the id of the clip being heard on this page
+
+function play(id) {
+  player.pause();
+  playing = id;
+  if (id) {
+    player.src = `${appUrl}audio/${id}.mp3`;
+    player.play().catch(() => { if (playing === id) play(); });
+  }
+  renderAudio();
+}
+player.addEventListener('ended', () => play());
+
+// Only touches what changed, so the list stays put while a batch is being made.
+function renderAudio() {
+  const audio = voice?.audio;
+  region($('audio-bar'), [audio?.job, audio && questions.map((q) => Boolean(audio.clips[q.id]?.id)), voice?.available, questions.length], audioBar);
+  for (const q of questions) {
+    const clip = audio?.clips[q.id];
+    region($(`note-${q.id}`), clip, () => clip && (clip.making ? 'Making audio…'
+      : clip.error ? h('span', { class: 'failed' }, clip.id ? `Kept the old audio. ${clip.error}` : `No audio. ${clip.error}`)
+      : clip.id ? undefined : 'No audio yet'));
+    region($(`audio-${q.id}`), [clip, Boolean(clip?.id) && playing === clip.id], () => clip && [
+      clip.id && (playing === clip.id
+        ? button('step', '■', () => play(), { 'aria-label': `Stop: ${q.text}`, title: 'Stop' })
+        : button('step', '▶\uFE0E', () => play(clip.id), { 'aria-label': `Listen here: ${q.text}`, title: 'Listen here' })),
+      button('step', clip.id ? '↻' : '+♪', act('makeAudio', { id: q.id }), {
+        disabled: clip.making,
+        'aria-label': `${clip.id ? 'Make new audio' : 'Make audio'}: ${q.text}`,
+        title: clip.id ? 'Make new audio' : 'Make audio',
+      }),
+    ]);
+  }
+}
+
+function audioBar() {
+  if (!questions.length || !voice?.available) return undefined;
+  const { audio } = voice;
+  if (!audio) return h('p', { class: 'hint' }, 'Pick a question voice to make audio for these.');
+  if (audio.job) {
+    const { done, total, stopping } = audio.job;
+    return [
+      h('p', {}, stopping ? 'Stopping…' : `Making audio: ${done} of ${total} done`),
+      h('progress', { value: done, max: total, 'aria-label': 'Audio made' }),
+      button('white', 'Stop', act('stopAudio'), { disabled: stopping }),
+    ];
+  }
+  const missing = questions.filter((q) => !audio.clips[q.id]?.id).length;
+  const have = questions.length - missing;
+  return [
+    h('p', {}, missing ? `${have} of ${plural(questions.length, 'question')} ${have === 1 ? 'has' : 'have'} audio` : 'Every question has audio'),
+    missing > 0 && button('yellow', have ? `Make the missing ${missing}` : 'Make all audio', act('makeAllAudio')),
+    have > 0 && button('white', 'Remake all', () => {
+      const characters = questions.reduce((sum, q) => sum + q.text.length, 0).toLocaleString();
+      if (confirm(`Make new audio for all ${plural(questions.length, 'question')}? This replaces what you have and uses about ${characters} characters of your ElevenLabs allowance.`)) {
+        act('makeAllAudio', { fresh: true })();
+      }
+    }),
+  ];
+}
 
 // ---- loading a list ----
 
@@ -225,7 +300,7 @@ $('file').addEventListener('change', async (e) => {
 $('theme').append(...Object.entries(THEMES).map(([id, label]) => h('option', { value: id }, label)));
 $('theme').addEventListener('change', () => socket.send({ type: 'theme', theme: $('theme').value }));
 
-const tvUrl = `${location.origin}/tv/${code}`;
+const tvUrl = `${appUrl}tv/${code}`;
 $('open-tv').href = tvUrl;
 if (window.PresentationRequest && window.isSecureContext) {
   const request = new PresentationRequest([tvUrl]);

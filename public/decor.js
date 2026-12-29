@@ -1,4 +1,4 @@
-import { h } from '/common.js';
+import { h } from './common.js';
 
 // Theme artwork for the TV. Drawn here rather than with emoji, which look
 // different, or are missing, on some TVs.

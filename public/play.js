@@ -1,7 +1,7 @@
-import { AVATARS } from '/avatars.js';
-import { BUZZERS, buzzerById, createBuzzerPlayer } from '/buzzers.js';
-import { createCelebrations } from '/celebrate.js';
-import { $, avatar, codeFromPath, connect, h, keepAwake, plural, post, region, seconds, showError } from '/common.js';
+import { AVATARS } from './avatars.js';
+import { BUZZERS, buzzerById, createBuzzerPlayer } from './buzzers.js';
+import { createCelebrations } from './celebrate.js';
+import { $, appUrl, avatar, codeFromPath, connect, h, keepAwake, plural, post, region, seconds, showError } from './common.js';
 
 const code = codeFromPath();
 const buzzer = $('buzzer');
@@ -40,7 +40,7 @@ async function shrink(file) {
 // Sends a picture: { photo: Blob } or { avatar: name }.
 async function sendPicture({ photo, avatar: picked }) {
   try {
-    const res = await fetch(`/api/quizzes/${code}/${photo ? 'photo' : 'avatar'}`, {
+    const res = await fetch(`${appUrl}api/quizzes/${code}/${photo ? 'photo' : 'avatar'}`, {
       method: 'POST',
       headers: { 'content-type': photo ? 'image/jpeg' : 'application/json' },
       body: photo ?? JSON.stringify({ avatar: picked }),
@@ -79,7 +79,7 @@ $('photo').addEventListener('change', async () => {
   choose({ photo: photo.blob }, photo.canvas);
 });
 
-const avatarImage = (name) => h('img', { src: `/avatars/${name}.svg`, alt: '' });
+const avatarImage = (name) => h('img', { src: `${appUrl}avatars/${name}.svg`, alt: '' });
 function openPicture() {
   const current = state?.me ? state.me.avatar : pendingPicture?.avatar;
   $('avatars').replaceChildren(...AVATARS.map((name) => h('button', {
@@ -255,7 +255,7 @@ addEventListener('keydown', (e) => {
 $('join').addEventListener('submit', async (e) => {
   e.preventDefault();
   const name = $('name').value;
-  const { error } = await post(`/api/quizzes/${code}/join`, { name });
+  const { error } = await post(`${appUrl}api/quizzes/${code}/join`, { name });
   showError(e.target, error);
   if (error) return;
   remember(name.trim());
@@ -279,7 +279,7 @@ $('rename-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const name = $('new-name').value;
   // The cookie says who we are, so joining again renames us and keeps the score.
-  const { error } = await post(`/api/quizzes/${code}/join`, { name });
+  const { error } = await post(`${appUrl}api/quizzes/${code}/join`, { name });
   if (error) {
     if ($('rename').open) showError(e.target, error);
     else toast(error); // a question started while it was sending
