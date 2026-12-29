@@ -146,7 +146,7 @@ function renderVoice(next) {
   }
   $('voice-style').hidden = $('sample').hidden = !voice.choice;
   if (voicesReady) {
-    const { id = '', delivery = 'host', pace = 'normal' } = voice.choice ?? {};
+    const { id = '', delivery = 'quizmaster', pace = 'normal' } = voice.choice ?? {};
     [id, delivery, pace].forEach((value, i) => { if (document.activeElement !== picks[i]) picks[i].value = value; });
   }
   warnVoice();

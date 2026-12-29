@@ -81,7 +81,7 @@ Browsers may block sound until someone clicks on the TV view. The quiz master pa
 
 ## Reading questions out
 
-Set `ELEVENLABS_API_KEY` and a **Question voice** panel appears on the quiz master page. Pick a voice from your ElevenLabs account, a delivery (such as dramatic, game show host or whispered) and a pace. Each question is then read out on the TV as you start it, and **Read it out again** replays it. Someone buzzing cuts it off.
+Set `ELEVENLABS_API_KEY` and a **Question voice** panel appears on the quiz master page. Pick a voice from your ElevenLabs account, a delivery (such as quiz master, happy, inquisitive or dramatic) and a pace. Each question is then read out on the TV as you start it, and **Read it out again** replays it. Someone buzzing cuts it off.
 
 - The key needs access to text to speech and to listing voices. It never leaves the server.
 - **Make all audio** (or **Make the missing 5**, if some are done) in the Questions panel generates every question in advance. Each question shows whether it has audio, with buttons to listen to it on the quiz master page and to make a new take. **Remake all** replaces the lot.

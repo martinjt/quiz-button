@@ -12,6 +12,9 @@ const BUSY_RETRIES = 4;
 
 // How a question can be delivered. Eleven v3 and v4 take directions as [tags].
 export const DELIVERIES = {
+  quizmaster: { label: 'Quiz master', tag: '[cheerful, inquisitive quiz master]' },
+  happy: { label: 'Happy', tag: '[happy, smiling]' },
+  inquisitive: { label: 'Inquisitive', tag: '[curious, inquisitive]' },
   plain: { label: 'Natural', tag: '' },
   host: { label: 'Game show host', tag: '[energetic game show host]' },
   excited: { label: 'Excited', tag: '[excited]' },
