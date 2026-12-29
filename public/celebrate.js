@@ -258,7 +258,7 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 // Runs celebrations on a canvas. `bang(kind)` is called as each one goes off,
 // with 'cannon' or 'firework', for anyone who wants to add sound.
-export function createCelebrations(canvas, { bang = () => {}, pieces = 60 } = {}) {
+export function createCelebrations(canvas, { bang = () => {}, pieces = 75 } = {}) {
   const context = canvas.getContext('2d');
   let things = [];
   let queue = []; // { at, run }

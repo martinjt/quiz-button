@@ -40,6 +40,28 @@ Under **TV and invites**, choose a **TV theme**: Classic, Christmas, New Year, V
 
 ![A question on the TV in the Christmas theme, with fairy lights and falling snow](docs/screenshots/tv-christmas.png)
 
+#### Celebrations
+
+- **A correct answer** fires a cannon from each side of the TV.
+- **The end of the quiz** fires them three times, with a finale, as long as somebody scored.
+- **The phone** of whoever got the point, or won, joins in.
+
+Each theme has its own:
+
+| Theme | Cannons fire | Finale |
+| --- | --- | --- |
+| Classic | Confetti, streamers and stars | Fireworks |
+| Christmas | Snowflakes, baubles and presents | Santa's sleigh, dropping presents |
+| New Year | Gold confetti from champagne bottles | A bigger firework display |
+| Valentine's Day | Hearts and flowers | Heart-shaped fireworks |
+| Easter | Painted eggs and flowers | Bunnies hopping past |
+| Halloween | Bats, sweets and pumpkins | Ghosts and a swarm of bats |
+| Birthday | Confetti, streamers and stars | A balloon release |
+
+Starting the next question clears the screen at once. Devices set to reduce motion do not show celebrations.
+
+![Santa's sleigh dropping presents behind the winner's name](docs/screenshots/tv-celebration.png)
+
 ### On players' phones
 
 <table>
