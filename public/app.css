@@ -257,14 +257,16 @@ select { width: 100%; min-height: 48px; font: inherit; font-weight: 600; color: 
 .tv[data-phase=open] { --bg: var(--yellow); --fg: var(--ink); }
 .tv[data-phase=locked] { --bg: var(--red); }
 .tv[data-phase=result] { --bg: var(--green); }
-.tv .name, .tv-headline, .tv-question, .big-name { overflow-wrap: anywhere; }
+.tv .name, .tv-question { overflow-wrap: anywhere; }
 .tv-lobby { height: 100%; display: grid; grid-template-columns: 1fr auto; gap: 5vw; align-items: center; }
-.tv-lobby h1 { font-size: min(13vh, 7vw); overflow-wrap: anywhere; }
+.tv-lobby h1 { font-size: min(13vh, 7vw); }
+.lobby-text { min-width: 0; }
 .tv-lobby .qr { width: min(66vh, 38vw); border-radius: 3vh; }
 .lobby-how { font-size: 3.6vh; margin-top: 4vh; }
 .lobby-url { font-size: min(6.4vh, 3.7vw); font-weight: 800; letter-spacing: -.01em; overflow-wrap: anywhere; line-height: 1.15; }
 .chips { display: flex; flex-wrap: wrap; gap: 1.2vh; margin-top: 4vh; }
 .chips li { --avatar: 4.6vh; display: flex; align-items: center; gap: 1vh; background: var(--c); color: var(--ink); font-weight: 700; font-size: 3vh; padding: .6vh 2vh .6vh .6vh; border-radius: 99vh; }
+.chips:has(li:nth-child(13)) li { --avatar: 3.4vh; font-size: 2.3vh; }
 .chips .avatar { background: #fff; }
 .chips .more { background: none; color: inherit; }
 .chips .away { opacity: .5; }
@@ -274,7 +276,7 @@ select { width: 100%; min-height: 48px; font: inherit; font-weight: 600; color: 
 .tv-question.long { font-size: 6.8vh; line-height: 1.2; }
 .tv-shout { font-size: min(30vh, 17vw); line-height: .95; font-weight: 800; letter-spacing: -.04em; }
 .tv-note { font-size: 3.6vh; margin-top: 4vh; max-width: 74vw; font-weight: 600; }
-.big-name { font-size: min(38vh, calc(170vw / var(--len))); line-height: 1; font-weight: 800; letter-spacing: -.03em; animation: slam .28s cubic-bezier(.2, 1.4, .4, 1); transform-origin: left center; }
+.big-name { font-size: 38vh; line-height: 1; text-wrap: balance; font-weight: 800; letter-spacing: -.03em; animation: slam .28s cubic-bezier(.2, 1.4, .4, 1); transform-origin: left center; }
 @keyframes slam { from { transform: scale(1.25); opacity: 0; } }
 .tv-ask { height: 50vh; padding-right: 30vh; display: flex; flex-direction: column; justify-content: center; }
 .tv-ask .tv-question { max-width: none; font-size: 11vh; }
@@ -305,6 +307,7 @@ select { width: 100%; min-height: 48px; font: inherit; font-weight: 600; color: 
 .corner .qr { width: 17vh; border-radius: 1.5vh; }
 .corner strong { display: block; font-size: 4.4vh; line-height: 1; letter-spacing: .05em; }
 .tv-split { height: 100%; display: grid; grid-template-columns: 1.15fr 1fr; gap: 6vw; align-items: center; }
+.tv-split > * { min-width: 0; }
 .tv-headline { font-size: 11vh; line-height: 1; font-weight: 800; letter-spacing: -.03em; text-wrap: balance; }
 .tv-answer { font-size: 5vh; font-weight: 700; line-height: 1.2; margin-top: 4vh; overflow-wrap: anywhere; }
 .tv-answer small { display: block; font-size: 3.2vh; font-weight: 600; }
