@@ -8,7 +8,7 @@ A live quiz buzzer. Phones are the buttons, the TV shows who was fastest, and yo
 
 1. Open the site and choose **Create quiz**. You land on the quiz master page. Keep its link: it is the only way back to the controls.
 2. Put the TV view up with **Cast to TV** or **Open TV view**. It shows a QR code and a four-letter code.
-3. Players scan the code, type a name, take a photo if they like, and get a big button. A cookie remembers them, so a refresh or a locked phone does not lose their place or score.
+3. Players scan the code, type a name, take a photo if they like, and get a big button. A cookie remembers them, so a refresh or a locked phone does not lose their place or score. Tapping their name between questions changes it.
 4. Press **Start question**. Every button goes live and the fastest player gets to answer.
 5. Mark it **Correct** (one point) or **Wrong** (that player sits out and the buzzers reopen for everyone else).
 

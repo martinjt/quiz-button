@@ -87,6 +87,8 @@ function render() {
   $('join').hidden = !!state.me;
   $('join-title').textContent = state.title;
   document.title = state.title;
+  // Never let the form cover a live buzzer.
+  if (!state.me || state.phase === 'open') $('rename').close();
   if (!state.me) {
     document.body.dataset.look = 'wait';
     return;
@@ -96,6 +98,8 @@ function render() {
   $('headline').textContent = headline;
   $('detail').textContent = detail;
   $('me').textContent = state.me.name;
+  $('me').setAttribute('aria-label', `${state.me.name}, change your name`);
+  $('me').disabled = state.phase === 'open';
   region($('me-avatar'), [state.me.name, state.me.colour, state.me.photo], () => avatar(state.me));
   $('photo-change').textContent = state.me.photo ? 'Change' : 'Add photo';
   $('score').textContent = plural(state.me.score, 'point');
@@ -128,7 +132,7 @@ buzzer.addEventListener('pointerdown', buzz);
 buzzer.addEventListener('click', buzz);
 buzzer.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('keydown', (e) => {
-  if (e.code === 'Space' && !e.repeat && state?.me) { e.preventDefault(); buzz(); }
+  if (e.code === 'Space' && !e.repeat && state?.me && !$('rename').open) { e.preventDefault(); buzz(); }
 });
 
 $('join').addEventListener('submit', async (e) => {
@@ -142,5 +146,28 @@ $('join').addEventListener('submit', async (e) => {
   socket.reopen(); // reconnect so the socket carries the new cookie
   if (pendingPhoto) upload(pendingPhoto);
   pendingPhoto = undefined;
+});
+
+// ---- changing name ----
+
+$('me').addEventListener('click', () => {
+  $('new-name').value = state.me.name;
+  showError($('rename-form'));
+  $('rename').showModal();
+  $('new-name').select();
+});
+$('rename-cancel').addEventListener('click', () => $('rename').close());
+$('rename-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = $('new-name').value;
+  // The cookie says who we are, so joining again renames us and keeps the score.
+  const { error } = await post(`/api/quizzes/${code}/join`, { name });
+  if (error) {
+    if ($('rename').open) showError(e.target, error);
+    else toast(error); // a question started while it was sending
+    return;
+  }
+  remember(name.trim());
+  $('rename').close();
 });
 keepAwake();

@@ -27,11 +27,23 @@
 <main id="game" class="play-main" hidden>
   <header>
     <label class="photo-pick me-photo"><span id="me-avatar"></span><span class="photo-change" id="photo-change">Add photo</span><input class="photo-input" type="file" accept="image/*" capture="user" aria-label="Take your photo"></label>
-    <span id="me"></span><span id="score"></span>
+    <button id="me" type="button"></button><span id="score"></span>
   </header>
   <div class="play-status" role="status"><p id="headline"></p><p id="detail"></p></div>
   <button id="buzzer" class="buzzer" type="button"><span>Buzz</span></button>
 </main>
+<dialog id="rename" aria-labelledby="rename-title">
+  <form id="rename-form">
+    <h2 id="rename-title">Change your name</h2>
+    <label for="new-name">Your name or team</label>
+    <input id="new-name" maxlength="20" autocomplete="nickname" required>
+    <p class="error" role="alert" hidden></p>
+    <div class="row">
+      <button class="btn yellow">Save name</button>
+      <button id="rename-cancel" class="btn quiet" type="button">Cancel</button>
+    </div>
+  </form>
+</dialog>
 <p id="toast" class="toast" role="alert" hidden></p>
 </body>
 </html>
