@@ -334,3 +334,11 @@ test('runs under a path when the public URL has one', async () => {
     await sub.close();
   }
 });
+
+test('every buzzer has a recording', async () => {
+  for (const { id } of BUZZERS) {
+    const res = await fetch(`http://${base}/buzzers/${id}.mp3`);
+    assert.equal(res.headers.get('content-type'), 'audio/mpeg', id);
+    assert.ok((await res.arrayBuffer()).byteLength > 2000, id);
+  }
+});
