@@ -108,16 +108,27 @@ Any host that runs a container and allows WebSockets will do. Put it behind http
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `PORT` | `3000` | Port to listen on (with Compose, the port on the host) |
-| `PUBLIC_URL` | the address in the browser | Address used in the QR code |
+| `PUBLIC_URL` | the address in the browser | Address used in the QR code. It can include a path, such as `https://example.com/quiz`: have the proxy pass the path through |
 | `ELEVENLABS_API_KEY` | none | Turns on reading questions out |
 | `ELEVENLABS_DAILY_CHARACTERS` | `20000` | Most characters to send to ElevenLabs in a day |
 | `ELEVENLABS_MODEL` | `eleven_v4` | Speech model. Use a v3 or v4 model, as the deliveries rely on their audio tags |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | none | Sends OpenTelemetry traces here over OTLP/HTTP (usually port 4318) |
 | `DATA_DIR` | `./data`, or `/data` in Docker | Where running quizzes are saved so a restart does not lose them |
 
 - Run **one instance**. Quizzes live in that process's memory, with a snapshot on disk.
 - Your proxy should set `X-Forwarded-Proto` so the player cookie is marked secure.
 - Quizzes and players' photos are deleted after 48 hours without activity.
 - Photos are shrunk on the phone before sending, which also strips location data. Anyone with a quiz's code can see them.
+
+### On apps.my2cents.co.uk
+
+It runs at <https://apps.my2cents.co.uk/quiz/>. From a commit you want to deploy:
+
+```sh
+deploy/apps/deploy.sh
+```
+
+To roll back, set `TAG` in `/opt/quiz/.env` on `apps` to the previous tag and run `docker compose up -d` there.
 
 ## Chromecast
 

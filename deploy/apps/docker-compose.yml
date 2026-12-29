@@ -1,0 +1,30 @@
+# Runs on apps.my2cents.co.uk in /opt/quiz. TAG comes from .env there.
+services:
+  quiz:
+    image: quiz:${TAG:?}
+    restart: unless-stopped
+    user: "1000:1000"
+    mem_limit: 512m
+    environment:
+      PUBLIC_URL: https://apps.my2cents.co.uk/quiz
+      OTEL_SERVICE_NAME: quiz
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel.my2cents.co.uk:4318
+      # Optional, from .env: reads questions out on the TV.
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+    volumes:
+      - quiz-data:/data
+    healthcheck: # Traefik only routes to healthy containers, so check often at the start
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/healthz || exit 1"]
+      interval: 30s
+      timeout: 3s
+      start_period: 20s
+      start_interval: 1s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.quiz.rule=Host(`apps.my2cents.co.uk`) && PathPrefix(`/quiz`)"
+      - "traefik.http.routers.quiz.entrypoints=websecure"
+      - "traefik.http.routers.quiz.tls.certresolver=cloudflare"
+      - "traefik.http.services.quiz.loadbalancer.server.port=3000"
+
+volumes:
+  quiz-data:

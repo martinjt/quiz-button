@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
+import { SpanStatusCode, trace } from '@opentelemetry/api';
 import { WebSocketServer } from 'ws';
 import { AVATARS } from './public/avatars.js';
 import { Quiz, cleanText } from './quiz.js';
@@ -45,6 +46,8 @@ function loadAssets() {
   return assets;
 }
 
+const tracer = trace.getTracer('quiz'); // does nothing unless telemetry.js is loaded
+
 const now = () => performance.now();
 const sameKey = (a, b) =>
   typeof a === 'string' && a.length === b.length && Buffer.byteLength(a) === Buffer.byteLength(b) &&
@@ -77,6 +80,13 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
   const voice = elevenLabs?.apiKey ? createVoice(elevenLabs) : undefined;
   const voiceErrors = new WeakMap(); // quiz -> the last thing that went wrong
   const assets = loadAssets();
+  // PUBLIC_URL may include a path, such as https://example.com/quiz. Requests are
+  // accepted with or without it, so local health checks need not know about it.
+  const basePath = publicUrl ? new URL(publicUrl).pathname.replace(/\/+$/, '') : '';
+  const localPath = (url) => {
+    const pathname = url.split('?')[0];
+    return basePath && pathname.startsWith(`${basePath}/`) ? pathname.slice(basePath.length) : pathname;
+  };
   const quizzes = new Map();
   const sockets = new Map(); // code -> Set of sockets
   const file = dataDir && path.join(dataDir, 'quizzes.json');
@@ -367,7 +377,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
     changed(quiz);
     const secure = req.headers['x-forwarded-proto']?.startsWith('https') ? '; Secure' : '';
     return json(res, 200, { ok: true }, {
-      'set-cookie': `${COOKIE}=${token}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax${secure}`,
+      'set-cookie': `${COOKIE}=${token}; Path=${basePath}/; Max-Age=2592000; HttpOnly; SameSite=Lax${secure}`,
     });
   }
 
@@ -379,15 +389,35 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
     return pathname;
   }
 
+  // Groups requests by kind, keeping quiz codes and ids out of span names.
+  function nameSpan(req, pathname) {
+    const span = trace.getActiveSpan();
+    if (!span) return;
+    const code = /^\/(?:api\/quizzes\/|host\/|tv\/)?([A-Za-z]{4})(?:\/|$)/.exec(pathname)?.[1];
+    const route = pathname
+      .replace(/^(\/api\/quizzes|\/host|\/tv|)\/[A-Za-z]{4}(?=\/|$)/, '$1/:code')
+      .replace(/^\/(photos|audio)\/.*/, '/$1/:id');
+    if (code) span.setAttribute('quiz.code', code.toUpperCase());
+    if (!route.startsWith('/api/') && !route.includes('/:') && route !== '/' && route !== '/config.json' && !assets.has(route)) return;
+    span.setAttribute('http.route', route);
+    span.updateName(`${req.method} ${route}`);
+  }
+
   const server = http.createServer((req, res) => {
-    const pathname = req.url.split('?')[0];
+    const pathname = localPath(req.url);
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'no-referrer');
+    if (basePath && pathname === basePath) {
+      res.writeHead(308, { location: `${basePath}/` }); // relative links need the slash
+      return res.end();
+    }
+    nameSpan(req, pathname);
     if (pathname === '/healthz') return json(res, 200, { ok: true });
     if (pathname === '/config.json') return json(res, 200, { publicUrl });
     if (pathname.startsWith('/api/')) {
       return handleApi(req, res, pathname).catch((error) => {
         console.error(error);
+        trace.getActiveSpan()?.recordException(error);
         if (!res.headersSent) json(res, 500, { error: 'Something went wrong.' });
       });
     }
@@ -422,7 +452,8 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
 
   // ---- websockets ----
 
-  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 512 * 1024 }); // room for a full question list
+  const wss = new WebSocketServer({ server, maxPayload: 512 * 1024 }); // room for a full question list
+  wss.shouldHandle = (req) => localPath(req.url) === '/ws';
 
   function ping(ws) {
     if (ws.pingSentAt === undefined) {
@@ -445,6 +476,46 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
     if (!sockets.has(quiz.code)) sockets.set(quiz.code, new Set());
     room(quiz.code).add(ws);
     return broadcast(quiz);
+  }
+
+  const MESSAGES = new Set(['hello', 'sound', 'buzz', 'buzzer', 'voices', 'sample', 'replay', 'start', 'voice', 'theme',
+    'correct', 'wrong', 'close', 'finish', 'restart', 'score', 'addQuestion', 'addQuestions', 'clearQuestions',
+    'removeQuestion', 'removePlayer']);
+
+  // One span per message. Names, questions and keys are never recorded.
+  function handleMessage(ws, msg) {
+    tracer.startActiveSpan(`ws ${MESSAGES.has(msg.type) ? msg.type : 'unknown'}`, (span) => {
+      try {
+        dispatch(ws, msg);
+      } catch (error) {
+        span.recordException(error);
+        span.setStatus({ code: SpanStatusCode.ERROR });
+        throw error;
+      } finally {
+        if (ws.quiz) {
+          span.setAttributes({
+            'quiz.code': ws.quiz.code, 'quiz.role': ws.role, 'quiz.phase': ws.quiz.phase,
+            'quiz.players': ws.quiz.players.length, 'quiz.connections': room(ws.quiz.code).size, 'quiz.rtt_ms': ws.rtt,
+          });
+        }
+        span.end();
+      }
+    });
+  }
+
+  function dispatch(ws, msg) {
+    if (!ws.quiz) {
+      if (msg.type === 'hello') hello(ws, msg);
+    } else if (ws.role === 'host') {
+      handleHost(ws.quiz, ws, msg);
+    } else if (ws.role === 'tv' && msg.type === 'sound') {
+      ws.soundOn = msg.on === true;
+      broadcast(ws.quiz);
+    } else if (ws.role === 'player' && msg.type === 'buzz' && ws.playerId) {
+      handleBuzz(ws.quiz, ws, msg.round);
+    } else if (ws.role === 'player' && msg.type === 'buzzer' && ws.playerId) {
+      if (ws.quiz.chooseBuzzer(ws.playerId, msg.id)) changed(ws.quiz);
+    }
   }
 
   wss.on('connection', (ws, req) => {
@@ -470,18 +541,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
         return;
       }
       if (!msg || typeof msg !== 'object') return;
-      if (!ws.quiz) {
-        if (msg.type === 'hello') hello(ws, msg);
-      } else if (ws.role === 'host') {
-        handleHost(ws.quiz, ws, msg);
-      } else if (ws.role === 'tv' && msg.type === 'sound') {
-        ws.soundOn = msg.on === true;
-        broadcast(ws.quiz);
-      } else if (ws.role === 'player' && msg.type === 'buzz' && ws.playerId) {
-        handleBuzz(ws.quiz, ws, msg.round);
-      } else if (ws.role === 'player' && msg.type === 'buzzer' && ws.playerId) {
-        if (ws.quiz.chooseBuzzer(ws.playerId, msg.id)) changed(ws.quiz);
-      }
+      handleMessage(ws, msg);
     });
     ws.on('close', () => {
       if (!ws.quiz) return;
@@ -535,6 +595,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   });
   app.server.listen(port, () => console.log(`Quiz button is running on http://localhost:${port}`));
   for (const signal of ['SIGTERM', 'SIGINT']) {
-    process.on(signal, () => app.close().then(() => process.exit(0)));
+    process.on(signal, () => app.close().then(() => globalThis.flushTelemetry?.()).then(() => process.exit(0)));
   }
 }
