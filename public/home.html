@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b34e0">
-<title>Quiz button</title>
+<title>Thingamaquiz</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preload" href="font.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
@@ -29,6 +29,12 @@
       <button class="btn white">Create quiz</button>
     </form>
   </div>
+  <section id="saved" class="saved" aria-labelledby="saved-title" hidden>
+    <h2 id="saved-title">Your quizzes</h2>
+    <ul id="saved-list" class="list"></ul>
+    <p class="error" role="alert" hidden></p>
+    <p class="hint">Remembered in this browser only. Quizzes go after 48 hours without activity.</p>
+  </section>
 </main>
 <p class="version">%VERSION%</p>
 </body>

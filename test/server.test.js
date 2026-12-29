@@ -204,6 +204,43 @@ test('the host link is needed to run the quiz', async () => {
   }
 });
 
+test('deleting a quiz tells everyone connected, and anyone who reconnects', async () => {
+  const { code, hostKey } = await (await post('/api/quizzes', { title: 'Pub' })).json();
+  const other = await (await post('/api/quizzes', {})).json();
+  const cookie = await join(code, 'Ann');
+  await fetch(`http://${base}/api/quizzes/${code}/photo`, {
+    method: 'POST', headers: { 'content-type': 'image/jpeg', cookie }, body: Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+  });
+  const clients = [
+    client({ role: 'host', code, key: hostKey }), client({ role: 'tv', code }), client({ role: 'player', code }, cookie),
+  ];
+  const { players } = await clients[0].until((s) => s.players?.[0]?.connected && s.players[0].photo);
+  await clients[1].until((s) => s.phase);
+  const running = async () => (await (await post('/api/quizzes/running', {
+    quizzes: [{ code, hostKey }, other, { code, hostKey: 'wrong' }, { code: 'ZZZZ', hostKey: '' }, { code: 'ZZZZ' }, null],
+  })).json()).running;
+  assert.deepEqual(await running(), [code, other.code]);
+
+  const remove = async (key) => (await post(`/api/quizzes/${code}/delete`, { hostKey: key })).status;
+  for (const bad of [undefined, 'wrong', other.hostKey]) assert.equal(await remove(bad), 403);
+  assert.equal(await remove(hostKey), 200);
+  for (const c of clients) assert.equal((await c.until((m) => m.type === 'gone')).ended, true);
+  assert.equal((await fetch(`http://${base}/photos/${players[0].photo}.jpg`)).status, 404);
+  assert.equal((await post(`/api/quizzes/${code}/join`, { name: 'Bob' })).status, 404);
+  assert.equal(await remove(hostKey), 200); // deleting twice is fine
+  assert.deepEqual(await running(), [other.code]);
+
+  await app.close();
+  await listen();
+  for (const hello of [{ role: 'host', key: hostKey }, { role: 'tv' }, { role: 'player' }]) {
+    const back = client({ code, ...hello }, cookie);
+    assert.equal((await back.until((m) => m.type === 'gone')).ended, true);
+    back.close();
+  }
+  assert.deepEqual(await running(), [other.code]);
+  for (const c of clients) c.close();
+});
+
 test('a visitor without a cookie is asked to join', async () => {
   const { code } = await (await post('/api/quizzes', {})).json();
   const c = client({ role: 'player', code: code.toLowerCase() });

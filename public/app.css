@@ -125,12 +125,20 @@ input::placeholder { color: #686c8a; }
 .home-forms .btn { margin-top: 1rem; }
 .code-input { text-transform: uppercase; letter-spacing: .3em; font-weight: 800; }
 @media (min-width: 44rem) { .home-forms { grid-template-columns: 1fr 1fr; } }
+.saved { margin-top: 1.25rem; background: var(--blue-deep); border-radius: 20px; padding: 1.5rem; }
+.saved h2 { font-size: 1.6rem; margin-bottom: .5rem; }
+.saved .list li { gap: 1rem; }
+.saved .list li + li { border-color: rgb(255 255 255 / .2); }
+.saved .list small { color: inherit; opacity: .85; }
+.saved .list .name { padding: .4rem 0; font-size: 1.125rem; }
+.saved .hint { margin-top: .75rem; }
 
 /* ---- player ---- */
 
 .play { overscroll-behavior: none; }
 .play-join { max-width: 28rem; margin: 0 auto; padding: 14vh 1.25rem 2rem; }
 .play-join h1 { font-size: clamp(2.2rem, 11vw, 3.5rem); margin-bottom: 2rem; overflow-wrap: anywhere; }
+#join-late { margin: -1rem 0 1.5rem; font-weight: 600; }
 .photo-row { --avatar: 4rem; display: flex; align-items: center; gap: .9rem; margin-top: 1rem; }
 .photo-row .hint { flex: 1; }
 #join-avatar:empty { display: none; }
@@ -342,6 +350,7 @@ input::placeholder { color: #686c8a; }
 select { width: 100%; min-height: 48px; font: inherit; font-weight: 600; color: var(--ink); background-color: #eceef8; border: 0; border-radius: 12px; padding: 0 .8rem; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
 #sample { margin-top: 1rem; }
+.panel > .hint + .btn { margin-top: .75rem; }
 .warn { margin-top: .5rem; color: #a31606; font-weight: 600; font-size: .9375rem; }
 .column { display: contents; }
 #questions-panel { order: 1; }
@@ -409,6 +418,9 @@ select { width: 100%; min-height: 48px; font: inherit; font-weight: 600; color: 
 .corner { position: absolute; right: 5vw; top: 6vh; flex-direction: column; text-align: center; display: flex; align-items: center; gap: 1.5vh; }
 .corner .qr { width: 17vh; border-radius: 1.5vh; }
 .corner strong { display: block; font-size: 4.4vh; line-height: 1; letter-spacing: .05em; }
+.corner.foot { top: auto; bottom: 4vh; flex-direction: row; text-align: left; gap: 2vh; }
+.corner.foot .qr { width: 14vh; }
+.tv:is([data-phase=intro], [data-phase=locked], [data-phase=result], [data-phase=nobody], [data-phase=roundEnd]) #screen { padding-bottom: 20vh; }
 .tv-split { height: 100%; display: grid; grid-template-columns: 1.15fr 1fr; gap: 6vw; align-items: center; }
 .tv-split > * { min-width: 0; }
 .tv-headline { font-size: 11vh; line-height: 1; font-weight: 800; letter-spacing: -.03em; text-wrap: balance; }

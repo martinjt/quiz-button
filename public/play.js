@@ -99,7 +99,7 @@ const picker = $('picker');
 let previews; // made on the first tap, as phones only allow sound after one
 let picked; // the one being listened to
 let claiming; // the one we asked the server for
-let offerPicker = false; // just joined, so show the list once
+let offerPicker = false; // just joined, so show the list once, when no question is being played
 
 const choices = new Map(BUZZERS.map((b) => {
   const owner = h('small');
@@ -156,8 +156,10 @@ function updatePicker() {
   if (claiming && state.me.buzzer === claiming) picker.close();
   else if (claiming && claiming in state.taken) pickerError(`${state.taken[claiming]} just took that one. Pick another.`);
   if (state.phase === 'open' && state.canBuzz) picker.close(); // never in the way of the button
-  else if (offerPicker && !picker.open) openPicker();
-  offerPicker = false;
+  else if (offerPicker && !['open', 'locked'].includes(state.phase)) {
+    offerPicker = false;
+    if (!picker.open) openPicker();
+  }
   if (picker.open) renderPicker();
 }
 
@@ -206,6 +208,7 @@ function render() {
   $('game').hidden = !state.me;
   $('join').hidden = !!state.me;
   $('join-title').textContent = state.title;
+  $('join-late').hidden = state.phase === 'lobby' || state.phase === 'finished';
   document.title = state.title;
   // Never let the name form or the pictures cover a live buzzer.
   if (!state.me || state.phase === 'open') $('rename').close();
@@ -250,6 +253,11 @@ const socket = connect({ role: 'player', code }, {
     }
     if (justOpened) navigator.vibrate?.(40);
     if (justWon) navigator.vibrate?.([80, 60, 160]);
+  },
+  onGone() {
+    for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+    celebrations.stop();
+    document.title = 'Thingamaquiz';
   },
 });
 

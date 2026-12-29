@@ -1,12 +1,20 @@
 import { buzzerById } from './buzzers.js';
-import { $, appUrl, avatar, codeFromPath, connect, h, joinUrl, keepAwake, plural, qr, region, seconds, showError, withoutScheme } from './common.js';
+import { $, appUrl, avatar, codeFromPath, connect, deleteQuiz, forgetQuiz, h, joinUrl, keepAwake, plural, qr, region, rememberQuiz, seconds, showError, withoutScheme } from './common.js';
 import { parseQuestions } from './questions.js';
 import { THEMES } from './themes.js';
 
 const MAX_QUESTIONS = 200; // the server's limit for one quiz
 
 const code = codeFromPath();
-const socket = connect({ role: 'host', code, key: location.hash.slice(1) }, { onState: render, onMessage });
+const hostKey = location.hash.slice(1);
+const socket = connect({ role: 'host', code, key: hostKey }, {
+  onState: render,
+  onMessage,
+  onGone({ ended }) {
+    player.pause();
+    if (ended) forgetQuiz({ code, hostKey });
+  },
+});
 const act = (type, extra) => () => socket.send({ type, ...extra });
 const button = (style, label, onclick, extra) => h('button', { class: `btn ${style}`, type: 'button', onclick, ...extra }, label);
 
@@ -142,6 +150,8 @@ let roundCount;
 
 function render(s) {
   const total = allQuestions(s).length;
+  // Also covers a link opened on another device.
+  if (loaded === undefined) rememberQuiz({ code, hostKey, title: s.title });
   if (loaded === undefined && total) $('import').open = false;
   document.body.dataset.phase = s.phase === 'result' && !s.winner ? 'nobody' : s.phase;
   document.title = `${s.title}: quiz master`;
@@ -401,6 +411,12 @@ if (window.PresentationRequest && window.isSecureContext) {
     ? 'To use a Chromecast, open the TV view in Chrome on a computer and choose Cast from its menu.'
     : 'To use a Chromecast, open the TV view in Chrome and choose Cast from its menu. The one-tap Cast button needs an https address.';
 }
+
+$('delete').addEventListener('click', async () => {
+  const { ok, error } = await deleteQuiz({ code, hostKey, title: $('title').textContent });
+  if (ok) location.replace(appUrl);
+  else showError($('delete-panel'), error);
+});
 
 joinUrl(code).then((url) => {
   $('join-url').textContent = withoutScheme(url);
