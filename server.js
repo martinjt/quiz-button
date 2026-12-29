@@ -714,7 +714,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       dailyCharacters: Number(process.env.ELEVENLABS_DAILY_CHARACTERS) || undefined,
     },
   });
-  app.server.listen(port, () => console.log(`Quiz button is running on http://localhost:${port}`));
+  app.server.listen(port, () => console.log(`Thingamaquiz is running on http://localhost:${port}`));
   for (const signal of ['SIGTERM', 'SIGINT']) {
     process.on(signal, () => app.close().then(() => globalThis.flushTelemetry?.()).then(() => process.exit(0)));
   }

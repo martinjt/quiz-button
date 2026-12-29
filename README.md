@@ -1,4 +1,4 @@
-# Quiz button
+# Thingamaquiz
 
 A live quiz buzzer. Phones are the buttons, the TV shows who was fastest, and you run it from your laptop or phone. No accounts.
 
@@ -183,7 +183,7 @@ Any host that runs a container and allows WebSockets will do. Put it behind http
 
 ### Releases
 
-Pushing a version tag runs the tests, then builds the image and publishes it to `ghcr.io/martinjt/quiz-button`:
+Pushing a version tag runs the tests, then builds the image and publishes it to `ghcr.io/martinjt/thingamaquiz`:
 
 ```sh
 git tag v1.0.0

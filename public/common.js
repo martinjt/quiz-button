@@ -53,11 +53,12 @@ export async function post(url, body) {
 }
 
 // The quizzes this browser runs, newest first: [{ code, hostKey, title }].
-const SAVED = 'quiz-button.quizzes';
+const SAVED = 'thingamaquiz.quizzes';
+const OLD_SAVED = 'quiz-button.quizzes'; // from before the app was renamed
 const MAX_SAVED = 100;
 export function savedQuizzes() {
   try {
-    const list = JSON.parse(localStorage.getItem(SAVED));
+    const list = JSON.parse(localStorage.getItem(SAVED) ?? localStorage.getItem(OLD_SAVED));
     return Array.isArray(list) ? list.filter((q) => q?.code && q.hostKey) : [];
   } catch {
     return [];

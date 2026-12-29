@@ -257,7 +257,7 @@ const socket = connect({ role: 'player', code }, {
   onGone() {
     for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
     celebrations.stop();
-    document.title = 'Quiz button';
+    document.title = 'Thingamaquiz';
   },
 });
 
