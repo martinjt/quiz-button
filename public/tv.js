@@ -114,7 +114,9 @@ async function say(id) {
 // ---- pieces ----
 
 const bigName = (text) => h('p', { class: 'big-name' }, text);
-const corner = () => h('aside', { class: 'corner' }, h('div', { class: 'qr' }, qr(url)), h('p', {}, 'Join in', h('strong', {}, code)));
+// How to join, on every screen until the quiz ends, so nobody has to wait for
+// the next question. At the foot of the screens that need their full width.
+const corner = (place = '') => h('aside', { class: `corner ${place}` }, h('div', { class: 'qr' }, qr(url)), h('p', {}, 'Join in', h('strong', {}, code)));
 const questionText = (text) => h('p', { class: `tv-question${text.length > 80 ? ' long' : ''}` }, text);
 // Always bigger than who got the point. Long answers step down to fit the
 // column, and --word keeps a long single word from being split across lines.
@@ -207,19 +209,25 @@ const questionLabel = ({ round }) => (round.total > 1 ? `${round.title}, questio
 function screen(s) {
   if (s.phase === 'intro') {
     const { round } = s;
-    return h('div', { class: 'tv-centre' },
-      h('p', { class: 'tv-label' }, round.named ? `Round ${round.number} of ${round.total}` : s.title),
-      bigName(round.title),
-      round.questions > 0 && h('p', { class: 'tv-answer' }, plural(round.questions, 'question')));
+    return [
+      h('div', { class: 'tv-centre' },
+        h('p', { class: 'tv-label' }, round.named ? `Round ${round.number} of ${round.total}` : s.title),
+        bigName(round.title),
+        round.questions > 0 && h('p', { class: 'tv-answer' }, plural(round.questions, 'question'))),
+      corner('foot'),
+    ];
   }
   if (s.phase === 'roundEnd') {
     const { text, top } = champions(s.players, 'roundScore', 'wins the round', 'Nobody scored');
-    return h('div', { class: 'tv-split' },
-      h('div', {},
-        h('p', { class: 'tv-label' }, `End of ${s.round.title}`),
-        h('p', { class: 'tv-headline' }, text),
-        top > 0 && h('p', { class: 'tv-answer' }, `with ${plural(top, 'point')}`)),
-      scores(s.players, 8, { gained: true }));
+    return [
+      h('div', { class: 'tv-split' },
+        h('div', {},
+          h('p', { class: 'tv-label' }, `End of ${s.round.title}`),
+          h('p', { class: 'tv-headline' }, text),
+          top > 0 && h('p', { class: 'tv-answer' }, `with ${plural(top, 'point')}`)),
+        scores(s.players, 8, { gained: true })),
+      corner('foot'),
+    ];
   }
   if (s.phase === 'open') {
     return [
@@ -230,10 +238,13 @@ function screen(s) {
     ];
   }
   if (s.phase === 'locked') {
-    return h('div', { class: 'tv-centre' },
-      h('div', { class: 'tv-first' }, avatar(s.winner), h('p', { class: 'tv-label' }, `First in ${seconds(s.winner.ms)}`)),
-      bigName(s.winner.name),
-      s.question && h('p', { class: 'tv-note' }, s.question));
+    return [
+      h('div', { class: 'tv-centre' },
+        h('div', { class: 'tv-first' }, avatar(s.winner), h('p', { class: 'tv-label' }, `First in ${seconds(s.winner.ms)}`)),
+        bigName(s.winner.name),
+        s.question && h('p', { class: 'tv-note' }, s.question)),
+      corner('foot'),
+    ];
   }
   if (s.phase === 'result') {
     return [
@@ -243,6 +254,7 @@ function screen(s) {
           h('p', { class: s.answer ? 'tv-outcome' : 'tv-headline' }, s.winner ? `${s.winner.name} gets the point` : 'Nobody got it'),
           s.answer && answerText(s.answer)),
         scores(s.players, 8)),
+      corner('foot'),
     ];
   }
   if (s.phase === 'finished') {

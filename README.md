@@ -109,6 +109,10 @@ Who painted Guernica? | Pablo Picasso
 
 The question shows on the TV and on players' phones while it is being played. The answer is optional, and joins it on both once the question ends. CSV files use the first column for the question, the second for the answer and an optional third for the round. You can also skip the list and read your own out loud.
 
+## Joining late
+
+Players can join at any point until the quiz ends. The TV keeps the QR code and quiz code on screen between questions as well as during them. Someone who joins mid-question can buzz straight away, and starts on zero points.
+
 ## Rounds
 
 A quiz can have up to 30 rounds, made by loading a list with headings or with **Add a round**. A round does not need written questions.

@@ -225,3 +225,30 @@ test('buzzers run out gracefully, and older saved quizzes are given some', () =>
   const [a, b] = Quiz.from(data, 0).players;
   assert.ok(a.buzzer && b.buzzer && a.buzzer !== b.buzzer);
 });
+
+test('players can join at any point in the game', () => {
+  const [quiz, ann] = setup('Ann');
+  const joinLate = (phase) => {
+    assert.equal(quiz.phase, phase);
+    const { player } = quiz.join(`late-${phase}`, `Late ${phase}`);
+    assert.equal(player.score, 0);
+    return player;
+  };
+  quiz.startRound();
+  joinLate('intro');
+  quiz.start(0);
+  const cat = joinLate('open');
+  assert.ok(quiz.buzz(ann.id, quiz.turn, 300, 0));
+  assert.ok(quiz.buzz(cat.id, quiz.turn, 200, 0)); // the question they walked in on
+  quiz.settle(quiz.turn);
+  assert.equal(quiz.winner.id, cat.id);
+  const dan = joinLate('locked');
+  quiz.markWrong(1000, everyone);
+  assert.ok(quiz.buzz(dan.id, quiz.turn, 1200, 0)); // and one reopened after a wrong answer
+  quiz.settle(quiz.turn);
+  quiz.markCorrect();
+  joinLate('result');
+  quiz.finishRound();
+  joinLate('roundEnd');
+  assert.equal(dan.score, 1);
+});
