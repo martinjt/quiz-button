@@ -1,6 +1,6 @@
-import { createBuzzerPlayer } from '/buzzers.js';
-import { $, avatar, codeFromPath, connect, h, joinUrl, keepAwake, plural, qr, region, seconds, withoutScheme } from '/common.js';
-import { decor } from '/decor.js';
+import { createBuzzerPlayer } from './buzzers.js';
+import { $, appUrl, avatar, codeFromPath, connect, h, joinUrl, keepAwake, plural, qr, region, seconds, withoutScheme } from './common.js';
+import { decor } from './decor.js';
 
 const code = codeFromPath();
 const url = await joinUrl(code);
@@ -65,7 +65,7 @@ async function say(id) {
   const mine = speech;
   if (audio?.state !== 'running') return;
   try {
-    const res = await fetch(`/audio/${id}.mp3`);
+    const res = await fetch(`${appUrl}audio/${id}.mp3`);
     if (!res.ok) return;
     const buffer = await audio.decodeAudioData(await res.arrayBuffer());
     if (mine !== speech) return;

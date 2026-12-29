@@ -111,10 +111,11 @@ Any host that runs a container and allows WebSockets will do. Put it behind http
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `PORT` | `3000` | Port to listen on (with Compose, the port on the host) |
-| `PUBLIC_URL` | the address in the browser | Address used in the QR code |
+| `PUBLIC_URL` | the address in the browser | Address used in the QR code. It can include a path, such as `https://example.com/quiz`: have the proxy pass the path through |
 | `ELEVENLABS_API_KEY` | none | Turns on reading questions out |
 | `ELEVENLABS_DAILY_CHARACTERS` | `20000` | Most characters to send to ElevenLabs in a day |
 | `ELEVENLABS_MODEL` | `eleven_v4` | Speech model. Use a v3 or v4 model, as the deliveries rely on their audio tags |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | none | Sends OpenTelemetry traces here over OTLP/HTTP (usually port 4318) |
 | `DATA_DIR` | `./data`, or `/data` in Docker | Where running quizzes are saved so a restart does not lose them |
 
 - Run **one instance**. Quizzes live in that process's memory, with a snapshot on disk.
