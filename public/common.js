@@ -1,4 +1,8 @@
-import qrcode from '/qrcode.js';
+import qrcode from './qrcode.js';
+
+// Where the app lives, with a trailing slash. It may be under a path, such as
+// https://example.com/quiz/, so every URL is built from this.
+export const appUrl = new URL('.', import.meta.url).href;
 
 export const $ = (id) => document.getElementById(id);
 
@@ -27,8 +31,8 @@ export function region(el, data, draw) {
 // A player's photo or chosen avatar, or their initial, on their colour.
 export function avatar({ name, colour, photo, avatar: picked }) {
   return h('span', { class: 'avatar', vars: { c: colour }, 'aria-hidden': 'true' },
-    photo ? h('img', { src: `/photos/${photo}.jpg`, alt: '' })
-      : picked ? h('img', { src: `/avatars/${picked}.svg`, alt: '' })
+    photo ? h('img', { src: `${appUrl}photos/${photo}.jpg`, alt: '' })
+      : picked ? h('img', { src: `${appUrl}avatars/${picked}.svg`, alt: '' })
       : [...name][0].toUpperCase());
 }
 
@@ -56,9 +60,9 @@ export function showError(form, message) {
 
 // The address players use. PUBLIC_URL wins if the server has one.
 export async function joinUrl(code) {
-  let base = location.origin;
+  let base = appUrl.replace(/\/$/, '');
   try {
-    base = (await (await fetch('/config.json')).json()).publicUrl || base;
+    base = (await (await fetch(`${appUrl}config.json`)).json()).publicUrl || base;
   } catch { /* fall back to the address this page came from */ }
   return `${base}/${code}`;
 }
@@ -100,7 +104,7 @@ export function connect(hello, { onState, onMessage }) {
     clearTimeout(timer);
     if (ws) { ws.onclose = null; ws.onmessage = null; ws.close(); }
     lastHeard = Date.now();
-    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    ws = new WebSocket(`${appUrl.replace(/^http/, 'ws')}ws`);
     ws.onopen = () => ws.send(JSON.stringify({ type: 'hello', ...hello }));
     ws.onmessage = (event) => {
       lastHeard = Date.now();

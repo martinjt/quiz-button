@@ -1,7 +1,7 @@
-import { buzzerById } from '/buzzers.js';
-import { $, avatar, codeFromPath, connect, h, joinUrl, keepAwake, plural, qr, region, seconds, showError, withoutScheme } from '/common.js';
-import { parseQuestions } from '/questions.js';
-import { THEMES } from '/themes.js';
+import { buzzerById } from './buzzers.js';
+import { $, appUrl, avatar, codeFromPath, connect, h, joinUrl, keepAwake, plural, qr, region, seconds, showError, withoutScheme } from './common.js';
+import { parseQuestions } from './questions.js';
+import { THEMES } from './themes.js';
 
 const MAX_QUESTIONS = 200; // the server's limit for one quiz
 
@@ -202,7 +202,7 @@ function play(id) {
   player.pause();
   playing = id;
   if (id) {
-    player.src = `/audio/${id}.mp3`;
+    player.src = `${appUrl}audio/${id}.mp3`;
     player.play().catch(() => { if (playing === id) play(); });
   }
   renderAudio();
@@ -300,7 +300,7 @@ $('file').addEventListener('change', async (e) => {
 $('theme').append(...Object.entries(THEMES).map(([id, label]) => h('option', { value: id }, label)));
 $('theme').addEventListener('change', () => socket.send({ type: 'theme', theme: $('theme').value }));
 
-const tvUrl = `${location.origin}/tv/${code}`;
+const tvUrl = `${appUrl}tv/${code}`;
 $('open-tv').href = tvUrl;
 if (window.PresentationRequest && window.isSecureContext) {
   const request = new PresentationRequest([tvUrl]);

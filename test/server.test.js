@@ -264,3 +264,33 @@ test('the quiz master makes, remakes and hears audio for every question', async 
     eleven.closeAllConnections();
   }
 });
+
+test('runs under a path when the public URL has one', async () => {
+  const sub = createApp({ publicUrl: 'https://example.com/quiz' });
+  await new Promise((resolve) => sub.server.listen(0, '127.0.0.1', resolve));
+  const origin = `127.0.0.1:${sub.server.address().port}`;
+  const get = (url) => fetch(`http://${origin}${url}`, { redirect: 'manual' });
+  try {
+    assert.equal((await get('/quiz')).headers.get('location'), '/quiz/');
+    for (const url of ['/quiz/', '/quiz/BCDF', '/quiz/app.css', '/healthz']) assert.equal((await get(url)).status, 200);
+    assert.equal((await get('/quizzes/')).status, 404);
+    // Everything a page links to must resolve inside the path.
+    for (const page of ['/quiz/', '/quiz/BCDF', '/quiz/host/BCDF', '/quiz/tv/BCDF']) {
+      const html = await (await get(page)).text();
+      for (const [, link] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
+        const { pathname } = new URL(link, `http://${origin}${page}`);
+        assert.match(pathname, /^\/quiz\//);
+        assert.equal((await get(pathname)).status, 200, `${page} links to ${link}`);
+      }
+    }
+    const headers = { 'content-type': 'application/json' };
+    const { code } = await (await fetch(`http://${origin}/quiz/api/quizzes`, { method: 'POST', headers, body: '{}' })).json();
+    const joined = await fetch(`http://${origin}/quiz/api/quizzes/${code}/join`, { method: 'POST', headers, body: '{"name":"Ann"}' });
+    assert.match(joined.headers.get('set-cookie'), /Path=\/quiz\/;/);
+    const ws = new WebSocket(`ws://${origin}/quiz/ws`);
+    await new Promise((resolve, reject) => { ws.on('open', resolve); ws.on('error', reject); });
+    ws.close();
+  } finally {
+    await sub.close();
+  }
+});
