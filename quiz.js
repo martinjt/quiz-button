@@ -1,5 +1,6 @@
 // The rules of the game. No I/O and no clocks: callers pass `now` (monotonic ms).
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
+import { BUZZERS, buzzerById } from './public/buzzers.js';
 
 // The most network delay we will credit back to a player.
 export const MAX_COMPENSATION_MS = 250;
@@ -21,14 +22,14 @@ export class Quiz {
     this.code = code;
     this.hostKey = hostKey;
     this.title = title;
-    this.players = []; // { id, token, name, colour, score, photo }
+    this.players = []; // { id, token, name, colour, score, photo, buzzer }
     this.questions = []; // { id, text, answer, asked }
     this.phase = 'lobby'; // lobby | open | locked | result | finished
     this.round = 0; // goes up every time buzzers open, so stale buzzes can be ignored
     this.asked = 0;
     this.current = null; // { text, answer }
     this.lockedOut = []; // player ids that already got this question wrong
-    this.winner = null; // { id, name, colour, ms }
+    this.winner = null; // { id, name, colour, ms, buzzer }
     this.buzzes = [];
     this.voice = null; // { id, delivery, pace } when questions are read out
     this.openedAt = 0;
@@ -50,13 +51,28 @@ export class Quiz {
     if (this.players.length >= MAX_PLAYERS) return { error: 'This quiz is full.' };
     const used = new Set(this.players.map((p) => p.colour));
     const colour = COLOURS.find((c) => !used.has(c)) ?? COLOURS[this.players.length % COLOURS.length];
-    const player = { id: newId(), token, name, colour, score: 0, photo: null };
+    const player = { id: newId(), token, name, colour, score: 0, photo: null, buzzer: this.spareBuzzer() };
     this.players.push(player);
     return { player };
   }
 
   playerByToken(token) {
     return token ? this.players.find((p) => p.token === token) : undefined;
+  }
+
+  // Everyone starts with a buzzer nobody else has. Null once they have run out.
+  spareBuzzer() {
+    const taken = new Set(this.players.map((p) => p.buzzer));
+    const spare = BUZZERS.filter((b) => !taken.has(b.id));
+    return spare.length ? spare[randomInt(spare.length)].id : null;
+  }
+
+  // First come, first served: a buzzer belongs to one player at a time.
+  chooseBuzzer(playerId, buzzer) {
+    const player = this.players.find((p) => p.id === playerId);
+    if (!player || !buzzerById(buzzer) || this.players.some((p) => p.buzzer === buzzer)) return false;
+    player.buzzer = buzzer;
+    return true;
   }
 
   removePlayer(id, isConnected) {
@@ -147,8 +163,8 @@ export class Quiz {
   settle(round) {
     if (this.phase !== 'open' || round !== this.round || !this.buzzes.length) return false;
     const best = this.buzzes.reduce((a, b) => (b.ms < a.ms ? b : a));
-    const { id, name, colour } = this.players.find((p) => p.id === best.id);
-    this.winner = { id, name, colour, ms: Math.round(best.ms) };
+    const { id, name, colour, buzzer } = this.players.find((p) => p.id === best.id);
+    this.winner = { id, name, colour, buzzer, ms: Math.round(best.ms) };
     this.phase = 'locked';
     return true;
   }
@@ -212,14 +228,15 @@ export class Quiz {
       const rank = this.players.filter((p) => p.score > me.score).length + 1;
       return {
         ...base,
-        me: { name: me.name, colour: me.colour, photo: me.photo, score: me.score, rank, won: this.winner?.id === me.id },
+        me: { name: me.name, colour: me.colour, photo: me.photo, buzzer: me.buzzer, score: me.score, rank, won: this.winner?.id === me.id },
+        taken: Object.fromEntries(this.players.filter((p) => p !== me && p.buzzer).map((p) => [p.buzzer, p.name])),
         canBuzz: this.canBuzz(me.id),
         lockedOut: this.lockedOut.includes(me.id),
       };
     }
     const players = this.players
-      .map(({ id, name, colour, score, photo }) => ({
-        id, name, colour, score, photo, connected: isConnected(id), lockedOut: this.lockedOut.includes(id),
+      .map(({ id, name, colour, score, photo, buzzer }) => ({
+        id, name, colour, score, photo, buzzer, connected: isConnected(id), lockedOut: this.lockedOut.includes(id),
       }))
       .sort((a, b) => b.score - a.score);
     const view = { ...base, players, question: this.current?.text ?? '' };
@@ -237,6 +254,8 @@ export class Quiz {
 
   static from(data, now) {
     const quiz = Object.assign(new Quiz(data), data);
+    // Saved before buzzers had sounds, or with one that has since been dropped.
+    for (const p of quiz.players) if (!buzzerById(p.buzzer)) p.buzzer = quiz.spareBuzzer();
     // The clock restarted with the process, so a live round begins again.
     if (quiz.phase === 'open') quiz.open(now);
     return quiz;

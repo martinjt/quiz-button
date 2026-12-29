@@ -1,3 +1,4 @@
+import { createBuzzerPlayer } from '/buzzers.js';
 import { $, avatar, codeFromPath, connect, h, joinUrl, keepAwake, plural, qr, region, seconds, withoutScheme } from '/common.js';
 
 const code = codeFromPath();
@@ -7,6 +8,7 @@ let last;
 // ---- sound ----
 
 const audio = window.AudioContext ? new AudioContext() : undefined;
+const buzzers = audio && createBuzzerPlayer(audio);
 function tone(freq, at, length, type = 'square', volume = 0.12) {
   if (audio?.state !== 'running') return;
   const osc = audio.createOscillator();
@@ -22,7 +24,11 @@ function tone(freq, at, length, type = 'square', volume = 0.12) {
 }
 const sounds = {
   open: () => { tone(660, 0, 0.12, 'triangle', 0.3); tone(990, 0.1, 0.25, 'triangle', 0.3); },
-  locked: () => { tone(196, 0, 0.55); tone(147, 0, 0.55); },
+  locked: ({ winner }) => {
+    // Playing while sound is blocked would queue it up for later.
+    if (winner.buzzer && audio?.state === 'running') buzzers.play(winner.buzzer);
+    else { tone(196, 0, 0.55); tone(147, 0, 0.55); }
+  },
   correct: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.3, 'triangle', 0.3)),
   nobody: () => { tone(220, 0, 0.25, 'triangle', 0.3); tone(165, 0.2, 0.45, 'triangle', 0.3); },
 };
@@ -32,7 +38,7 @@ const sounds = {
 const hello = { role: 'tv', code, soundOn: audio?.state === 'running' };
 let promptOver = false;
 function showSoundPrompt() {
-  $('sound').hidden = !audio || audio.state === 'running' || (promptOver && !last?.voice);
+  $('sound').hidden = !audio || audio.state === 'running' || (promptOver && !last?.voice && last?.phase !== 'lobby');
 }
 if (audio) {
   audio.onstatechange = () => {
@@ -174,7 +180,11 @@ const socket = connect(hello, {
     $('crowd').className = size >= 8 ? '' : 'faces-only';
     $('crowd').style.setProperty('--size', size);
     region($('crowd'), everyone.map(({ score, ...p }) => p), () => crowd(everyone));
-    if (last && (last.phase !== s.phase || last.round !== s.round)) sounds[look === 'result' ? 'correct' : look]?.();
+    if (last && (last.phase !== s.phase || last.round !== s.round)) {
+      buzzers?.stop();
+      sounds[look === 'result' ? 'correct' : look]?.(s);
+    }
+    for (const p of s.players) buzzers?.prepare(p.buzzer); // so it plays the instant they buzz
     last = s;
     showSoundPrompt();
   },

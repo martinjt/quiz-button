@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { BUZZERS } from '../public/buzzers.js';
 import { MAX_COMPENSATION_MS, Quiz } from '../quiz.js';
 
 const everyone = () => true;
@@ -115,4 +116,32 @@ test('a saved quiz comes back with a fresh round', () => {
   assert.equal(copy.phase, 'open');
   assert.equal(copy.openedAt, 10);
   assert.ok(copy.buzz(ann.id, copy.round, 20, 0));
+});
+
+test('each buzzer belongs to one player', () => {
+  assert.equal(new Set(BUZZERS.map((b) => b.id)).size, BUZZERS.length);
+  const [quiz, ann, bob] = setup('Ann', 'Bob');
+  assert.notEqual(ann.buzzer, bob.buzzer);
+  const spare = quiz.spareBuzzer();
+  assert.equal(quiz.chooseBuzzer(ann.id, spare), true);
+  assert.equal(quiz.chooseBuzzer(bob.id, spare), false);
+  for (const bad of ['nope', '__proto__', null, {}]) assert.equal(quiz.chooseBuzzer(bob.id, bad), false);
+  assert.equal(quiz.view('player', { playerId: bob.id, isConnected: everyone }).taken[spare], 'Ann');
+  quiz.start(0);
+  quiz.buzz(ann.id, quiz.round, 5, 0);
+  quiz.settle(quiz.round);
+  assert.equal(quiz.view('tv', { isConnected: everyone }).winner.buzzer, spare);
+  quiz.removePlayer(ann.id, everyone);
+  assert.equal(quiz.chooseBuzzer(bob.id, spare), true);
+});
+
+test('buzzers run out gracefully, and older saved quizzes are given some', () => {
+  const [quiz] = setup(...Array.from({ length: BUZZERS.length + 1 }, (_, i) => `P${i}`));
+  assert.equal(new Set(quiz.players.map((p) => p.buzzer)).size, BUZZERS.length + 1);
+  assert.equal(quiz.players.at(-1).buzzer, null);
+  const [old] = setup('Ann', 'Bob');
+  const data = JSON.parse(JSON.stringify(old));
+  for (const p of data.players) delete p.buzzer;
+  const [a, b] = Quiz.from(data, 0).players;
+  assert.ok(a.buzzer && b.buzzer && a.buzzer !== b.buzzer);
 });
