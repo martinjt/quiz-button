@@ -5,6 +5,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { WebSocket } from 'ws';
 import { AVATARS } from '../public/avatars.js';
+import { BUZZERS } from '../public/buzzers.js';
 import { createApp } from '../server.js';
 
 let app;
@@ -65,11 +66,20 @@ test('a whole question, end to end, surviving a restart', async () => {
   const bob = client({ role: 'player', code }, await join(code, 'Bob'));
   await host.until((s) => s.players?.filter((p) => p.connected).length === 2);
 
+  // Two noises neither of them was given.
+  const { me, taken } = await ann.until((s) => Object.keys(s.taken ?? {}).length);
+  const [first, second] = BUZZERS.map((b) => b.id).filter((id) => id !== me.buzzer && !(id in taken));
+  ann.send({ type: 'buzzer', id: first });
+  await bob.until((s) => s.taken[first] === 'Ann');
+  bob.send({ type: 'buzzer', id: first }); // too late
+  bob.send({ type: 'buzzer', id: second });
+  assert.equal((await ann.until((s) => s.taken[second] === 'Bob')).me.buzzer, first);
+
   host.send({ type: 'start' });
   const { round } = await ann.until((s) => s.phase === 'open');
   ann.send({ type: 'correct' }); // players cannot use host controls
   ann.send({ type: 'buzz', round });
-  assert.equal((await tv.until((s) => s.phase === 'locked')).winner.name, 'Ann');
+  assert.equal((await tv.until((s) => s.phase === 'locked')).winner.buzzer, first);
   assert.equal((await bob.until((s) => s.phase === 'locked')).me.won, false);
   host.send({ type: 'correct' });
   await ann.until((s) => s.phase === 'result' && s.me.score === 1);

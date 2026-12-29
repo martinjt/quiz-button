@@ -1,4 +1,5 @@
 import { AVATARS } from '/avatars.js';
+import { BUZZERS, buzzerById, createBuzzerPlayer } from '/buzzers.js';
 import { $, avatar, codeFromPath, connect, h, keepAwake, plural, post, region, seconds, showError } from '/common.js';
 
 const code = codeFromPath();
@@ -90,6 +91,83 @@ $('join-picture').addEventListener('click', openPicture);
 $('me-picture').addEventListener('click', openPicture);
 $('picture-cancel').addEventListener('click', () => $('picture').close());
 
+// ---- choosing a buzzer ----
+
+const picker = $('picker');
+let previews; // made on the first tap, as phones only allow sound after one
+let picked; // the one being listened to
+let claiming; // the one we asked the server for
+let offerPicker = false; // just joined, so show the list once
+
+const choices = new Map(BUZZERS.map((b) => {
+  const owner = h('small');
+  const el = h('button', { type: 'button', class: 'choice', onclick: () => listen(b.id) }, h('span', {}, b.name), owner);
+  return [b.id, { el, owner }];
+}));
+$('picker-list').append(...[...new Set(BUZZERS.map((b) => b.group))].map((group) => h('section', {},
+  h('h3', {}, group),
+  h('div', { class: 'choices' }, BUZZERS.filter((b) => b.group === group).map((b) => choices.get(b.id).el)))));
+
+function listen(id) {
+  picked = id;
+  $('picker-error').hidden = true;
+  renderPicker();
+  if (!window.AudioContext) return;
+  if (!previews) {
+    const audio = new AudioContext();
+    previews = { audio, player: createBuzzerPlayer(audio) };
+  }
+  previews.audio.resume();
+  previews.player.play(id);
+}
+
+function renderPicker() {
+  const { me, taken } = state;
+  for (const [id, { el, owner }] of choices) {
+    el.disabled = id in taken;
+    el.setAttribute('aria-pressed', String(id === picked));
+    owner.textContent = id in taken ? `Taken by ${taken[id]}` : id === me.buzzer ? 'Yours' : '';
+  }
+  const mine = picked === me.buzzer;
+  $('picker-use').textContent = !picked ? 'Pick a buzzer' : mine ? `Keep ${buzzerById(picked).name}` : `Use ${buzzerById(picked).name}`;
+  $('picker-use').disabled = !picked || picked in taken;
+}
+
+function openPicker() {
+  picked = state.me.buzzer;
+  claiming = undefined;
+  $('picker-error').hidden = true;
+  renderPicker();
+  picker.showModal();
+  choices.get(picked)?.el.scrollIntoView({ block: 'center' });
+}
+
+function pickerError(message) {
+  claiming = undefined;
+  $('picker-error').textContent = message;
+  $('picker-error').hidden = false;
+}
+
+// Runs on every update: the list shows what others take as they take it.
+function updatePicker() {
+  if (!state.me) { picker.close(); return; }
+  if (claiming && state.me.buzzer === claiming) picker.close();
+  else if (claiming && claiming in state.taken) pickerError(`${state.taken[claiming]} just took that one. Pick another.`);
+  if (state.phase === 'open' && state.canBuzz) picker.close(); // never in the way of the button
+  else if (offerPicker && !picker.open) openPicker();
+  offerPicker = false;
+  if (picker.open) renderPicker();
+}
+
+$('change-buzzer').addEventListener('click', openPicker);
+$('picker-close').addEventListener('click', () => picker.close());
+$('picker-use').addEventListener('click', () => {
+  if (picked === state.me.buzzer) { picker.close(); return; }
+  if (socket.send({ type: 'buzzer', id: picked })) claiming = picked;
+  else pickerError('That did not send. Check your connection and try again.');
+});
+picker.addEventListener('close', () => { claiming = undefined; previews?.player.stop(); });
+
 // ---- game ----
 
 function look() {
@@ -127,6 +205,8 @@ function render() {
   $('me-picture').disabled = state.phase === 'open';
   $('score').textContent = plural(state.me.score, 'point');
   buzzer.disabled = name !== 'open';
+  $('change-buzzer').textContent = `Buzzer: ${buzzerById(state.me.buzzer)?.name ?? 'none'}`;
+  $('change-buzzer').disabled = name === 'open' || name === 'pressed';
 }
 
 const socket = connect({ role: 'player', code }, {
@@ -138,6 +218,7 @@ const socket = connect({ role: 'player', code }, {
     else if (next.phase === 'open' && !next.lockedOut) pressedRound = next.round;
     state = next;
     render();
+    updatePicker();
     if (justOpened) navigator.vibrate?.(40);
     if (justWon) navigator.vibrate?.([80, 60, 160]);
   },
@@ -155,7 +236,8 @@ buzzer.addEventListener('pointerdown', buzz);
 buzzer.addEventListener('click', buzz);
 buzzer.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('keydown', (e) => {
-  if (e.code === 'Space' && !e.repeat && state?.me && !$('picture').open) { e.preventDefault(); buzz(); }
+  if (e.target.closest?.('dialog, #change-buzzer:enabled, #me-picture:enabled')) return;
+  if (e.code === 'Space' && !e.repeat && state?.me) { e.preventDefault(); buzz(); }
 });
 
 $('join').addEventListener('submit', async (e) => {
@@ -166,6 +248,7 @@ $('join').addEventListener('submit', async (e) => {
   if (error) return;
   remember(name.trim());
   $('name').blur();
+  offerPicker = true;
   socket.reopen(); // reconnect so the socket carries the new cookie
   if (pendingPicture) sendPicture(pendingPicture);
   pendingPicture = undefined;

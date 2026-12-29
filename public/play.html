@@ -30,6 +30,7 @@
     <span id="me"></span><span id="score"></span>
   </header>
   <div class="play-status" role="status"><p id="headline"></p><p id="detail"></p></div>
+  <button id="change-buzzer" class="btn quiet my-buzzer" type="button"></button>
   <button id="buzzer" class="buzzer" type="button"><span>Buzz</span></button>
 </main>
 <dialog id="picture" aria-labelledby="picture-title">
@@ -38,6 +39,20 @@
   <p id="avatars-label">Or pick an avatar</p>
   <div id="avatars" role="group" aria-labelledby="avatars-label"></div>
   <button id="picture-cancel" class="btn quiet" type="button">Cancel</button>
+</dialog>
+<dialog id="picker" class="picker" aria-labelledby="picker-title">
+  <header>
+    <h2 id="picker-title">Choose your buzzer</h2>
+    <p>Tap one to hear it here. In the quiz it plays on the TV.</p>
+  </header>
+  <div id="picker-list" class="picker-list"></div>
+  <footer>
+    <p class="error" id="picker-error" role="alert" hidden></p>
+    <div class="row">
+      <button class="btn quiet" type="button" id="picker-close">Close</button>
+      <button class="btn yellow" type="button" id="picker-use"></button>
+    </div>
+  </footer>
 </dialog>
 <p id="toast" class="toast" role="alert" hidden></p>
 </body>
