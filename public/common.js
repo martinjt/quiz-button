@@ -52,6 +52,36 @@ export async function post(url, body) {
   }
 }
 
+// The quizzes this browser runs, newest first: [{ code, hostKey, title }].
+const SAVED = 'quiz-button.quizzes';
+const MAX_SAVED = 100;
+export function savedQuizzes() {
+  try {
+    const list = JSON.parse(localStorage.getItem(SAVED));
+    return Array.isArray(list) ? list.filter((q) => q?.code && q.hostKey) : [];
+  } catch {
+    return [];
+  }
+}
+function store(list) {
+  try { localStorage.setItem(SAVED, JSON.stringify(list.slice(0, MAX_SAVED))); } catch { /* private mode */ }
+}
+export function rememberQuiz({ code, hostKey, title }) {
+  store([{ code, hostKey, title }, ...savedQuizzes().filter((q) => q.code !== code)]);
+}
+// The key matters: a code can be used again once its quiz has gone.
+export function forgetQuiz({ code, hostKey }) {
+  store(savedQuizzes().filter((q) => q.code !== code || q.hostKey !== hostKey));
+}
+
+// Asks first. Resolves with { cancelled }, { error } or { ok }.
+export async function deleteQuiz({ code, hostKey, title }) {
+  if (!confirm(`Delete ${title}? This ends it for everyone and removes its questions, players and scores. You cannot undo this.`)) return { cancelled: true };
+  const result = await post(`${appUrl}api/quizzes/${code}/delete`, { hostKey });
+  if (result.ok) forgetQuiz({ code, hostKey });
+  return result;
+}
+
 export function showError(form, message) {
   const el = form.querySelector('.error');
   el.textContent = message ?? '';
@@ -89,7 +119,7 @@ export function qr(text) {
 
 // A socket that keeps itself alive: reconnects on drop, on wake, and when the
 // server's regular beat goes quiet.
-export function connect(hello, { onState, onMessage }) {
+export function connect(hello, { onState, onMessage, onGone }) {
   const notice = $('notice');
   let ws;
   let lastHeard = 0;
@@ -113,8 +143,11 @@ export function connect(hello, { onState, onMessage }) {
         stopped = true;
         clearTimeout(lostTimer);
         say(msg.reason);
+        // Nobody can press anything on a cast TV.
+        if (hello.role !== 'tv') notice.append(' ', h('a', { href: appUrl }, 'Go to the home page'));
         document.body.classList.add('gone');
         ws.close();
+        onGone?.(msg);
       } else if (msg.type === 'state') {
         retry = 0;
         clearTimeout(lostTimer);

@@ -251,6 +251,11 @@ const socket = connect({ role: 'player', code }, {
     if (justOpened) navigator.vibrate?.(40);
     if (justWon) navigator.vibrate?.([80, 60, 160]);
   },
+  onGone() {
+    for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+    celebrations.stop();
+    document.title = 'Quiz button';
+  },
 });
 
 function buzz() {
