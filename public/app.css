@@ -282,6 +282,19 @@ input::placeholder { color: #686c8a; }
 .list .number { flex: none; min-width: 1.6rem; color: #555a7a; font-variant-numeric: tabular-nums; }
 #questions .list { max-height: 26rem; overflow-y: auto; }
 #questions .row { margin-top: .75rem; }
+#audio-bar:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 1rem 0 .5rem; }
+#audio-bar p { flex: 1 1 11rem; font-weight: 600; }
+#audio-bar progress { flex: 1 1 8rem; min-width: 0; height: .75rem; accent-color: var(--ink); }
+.audio { display: flex; gap: .5rem; }
+.audio:empty, .audio-note:empty { display: none; }
+.list .failed { color: #a31606; }
+@media (max-width: 40rem) {
+  #questions .list li { flex-wrap: wrap; }
+  #questions .list .name { flex-basis: calc(100% - 2.1rem); }
+  #questions .list .number { align-self: flex-start; }
+  #questions .audio { margin-left: 2.1rem; margin-right: auto; }
+  #questions .audio:empty { display: flex; }
+}
 #import { margin-top: 1rem; border-radius: 16px; background: #f4f5fc; padding: 0 1rem; }
 #import summary { padding: .8rem 0; font-weight: 700; cursor: pointer; }
 #import form { padding-bottom: 1rem; }

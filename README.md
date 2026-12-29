@@ -81,10 +81,13 @@ Browsers may block sound until someone clicks on the TV view. The quiz master pa
 
 ## Reading questions out
 
-Set `ELEVENLABS_API_KEY` and a **Question voice** panel appears on the quiz master page. Pick a voice from your ElevenLabs account, a delivery (such as dramatic, game show host or whispered) and a pace. Each question is then read out on the TV as you start it, and **Read it out again** replays it. Someone buzzing cuts it off.
+Set `ELEVENLABS_API_KEY` and a **Question voice** panel appears on the quiz master page. Pick a voice from your ElevenLabs account, a delivery (such as quiz master, happy, inquisitive or dramatic) and a pace. Each question is then read out on the TV as you start it, and **Read it out again** replays it. Someone buzzing cuts it off.
 
 - The key needs access to text to speech and to listing voices. It never leaves the server.
-- The next question is generated ahead of time so there is no pause, and replays are free because clips are kept until the server restarts.
+- **Make all audio** (or **Make the missing 5**, if some are done) in the Questions panel generates every question in advance. Each question shows whether it has audio, with buttons to listen to it on the quiz master page and to make a new take. **Remake all** replaces the lot.
+- ElevenLabs plans limit how many requests can run at once. If that limit is hit, the quiz waits and tries again for a few seconds before reporting it.
+- Changing the voice, delivery or pace needs new audio. The old clips are kept, so changing back is free.
+- Without that, the next question is still generated ahead of time so there is no pause. Replays are free, and clips are kept in `DATA_DIR` so they survive a restart. The oldest go once there are 1,000.
 - The site has no login, so anyone who can reach it can use the voice. `ELEVENLABS_DAILY_CHARACTERS` caps what that can cost you.
 
 ## Run it

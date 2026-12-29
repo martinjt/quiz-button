@@ -15,6 +15,9 @@ const QUIZ_TTL_MS = 48 * 60 * 60 * 1000;
 const MAX_PHOTO_BYTES = 100_000;
 const MAX_PHOTOS = 2000;
 const SAMPLE = 'Fingers on buzzers! Here comes your next question.';
+// ElevenLabs' smaller plans only allow a few requests at once.
+const AUDIO_WORKERS = 2;
+const AUDIO_MAX_FAILURES = 3;
 const HEARTBEAT_MS = 4000;
 const COOKIE = 'quiz_player';
 // No vowels, so codes never spell anything (and never collide with a page name).
@@ -74,8 +77,9 @@ async function readBytes(req, limit) {
 }
 
 export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
-  const voice = elevenLabs?.apiKey ? createVoice(elevenLabs) : undefined;
+  const voice = elevenLabs?.apiKey ? createVoice({ ...elevenLabs, dir: dataDir && path.join(dataDir, 'audio') }) : undefined;
   const voiceErrors = new WeakMap(); // quiz -> the last thing that went wrong
+  const audioJobs = new Map(); // quiz -> { done, total, failed, stopping } while making a batch
   const assets = loadAssets();
   const quizzes = new Map();
   const sockets = new Map(); // code -> Set of sockets
@@ -158,6 +162,26 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
     }
   }
 
+  // Progress on audio only matters to the quiz master, and comes in bursts.
+  const audioTimers = new Map();
+  function audioChanged(quiz) {
+    if (audioTimers.has(quiz)) return;
+    audioTimers.set(quiz, setTimeout(() => {
+      audioTimers.delete(quiz);
+      for (const ws of room(quiz.code)) if (ws.role === 'host') send(ws, { type: 'audio', audio: audioView(quiz) });
+    }, 150));
+  }
+
+  function audioView(quiz) {
+    if (!voice || !quiz.voice) return null;
+    const { done, total, stopping } = audioJobs.get(quiz) ?? {};
+    return {
+      error: voiceErrors.get(quiz) ?? '',
+      job: total ? { done, total, stopping } : null,
+      clips: Object.fromEntries(quiz.questions.map((q) => [q.id, voice.status(q.text, quiz.voice)])),
+    };
+  }
+
   const tvsOf = (quiz) => [...room(quiz.code)].filter((s) => s.role === 'tv');
 
   function voiceView(quiz, role) {
@@ -166,6 +190,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
     return {
       available: Boolean(voice),
       choice: quiz.voice,
+      audio: audioView(quiz),
       error: voiceErrors.get(quiz) ?? '',
       tv: !tvs.length ? 'none' : tvs.some((s) => s.soundOn) ? 'ready' : 'blocked',
     };
@@ -183,13 +208,52 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
     const before = voiceErrors.get(quiz);
     let id;
     try {
-      id = await voice.speak(text, quiz.voice, options);
+      const making = voice.speak(text, quiz.voice, options);
+      audioChanged(quiz);
+      id = await making;
       voiceErrors.delete(quiz);
     } catch (error) {
       voiceErrors.set(quiz, error.message);
     }
     if (voiceErrors.get(quiz) !== before) broadcast(quiz);
+    audioChanged(quiz);
     return id;
+  }
+
+  // Makes the audio for every question that has none, or a new take of them all.
+  async function makeAllAudio(quiz, fresh) {
+    if (audioJobs.has(quiz)) return;
+    const choice = quiz.voice;
+    const texts = new Set(quiz.questions.map((q) => q.text));
+    const queue = [...texts].filter((text) => fresh || !voice.status(text, choice).id);
+    if (!queue.length) return;
+    const job = { done: 0, total: queue.length, failed: 0, stopping: false };
+    audioJobs.set(quiz, job);
+    const work = async () => {
+      // Whatever stops one usually stops them all, so do not keep trying.
+      while (queue.length && !job.stopping && job.failed < AUDIO_MAX_FAILURES && quiz.voice === choice) {
+        const text = queue.shift();
+        const wanted = quiz.questions.some((q) => q.text === text);
+        if (wanted && !await speak(quiz, text, { fresh, retry: true })) job.failed += 1;
+        job.done += 1;
+      }
+    };
+    await Promise.all(Array.from({ length: AUDIO_WORKERS }, work));
+    audioJobs.delete(quiz);
+    audioChanged(quiz);
+  }
+
+  function handleAudio(quiz, msg) {
+    if (!voice || !quiz.voice) return;
+    if (msg.type === 'makeAllAudio') makeAllAudio(quiz, msg.fresh === true);
+    if (msg.type === 'makeAudio') {
+      const question = quiz.questions.find((q) => q.id === msg.id);
+      if (question) speak(quiz, question.text, { fresh: true });
+    }
+    if (msg.type === 'stopAudio' && audioJobs.has(quiz)) {
+      audioJobs.get(quiz).stopping = true;
+      audioChanged(quiz);
+    }
   }
 
   // Has the next question ready before it is needed, so it plays instantly.
@@ -241,6 +305,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
     if (msg.type === 'voices') return void (voice && sendVoices(ws));
     if (msg.type === 'sample') return void (voice && quiz.voice && sendSample(quiz, ws));
     if (msg.type === 'replay') return void readOut(quiz, { replay: true });
+    if (['makeAudio', 'makeAllAudio', 'stopAudio'].includes(msg.type)) return void handleAudio(quiz, msg);
     const askedBefore = quiz.asked;
     const isConnected = (id) => connectionsOf(quiz, id).length > 0;
     switch (msg.type) {
@@ -398,7 +463,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
       });
       return res.end(photo);
     }
-    const clip = voice?.clip(/^\/audio\/([\w-]{32})\.mp3$/.exec(pathname)?.[1]);
+    const clip = voice?.clip(/^\/audio\/([\w-]{41})\.mp3$/.exec(pathname)?.[1]);
     if (clip && req.method === 'GET') {
       res.writeHead(200, {
         'content-type': 'audio/mpeg', 'content-length': clip.length, 'cache-control': 'private, max-age=86400, immutable',
@@ -507,6 +572,8 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
   async function close() {
     clearInterval(heartbeat);
     clearInterval(sweeper);
+    for (const timer of audioTimers.values()) clearTimeout(timer);
+    for (const job of audioJobs.values()) job.stopping = true;
     save();
     for (const ws of wss.clients) ws.close(1001);
     // Do not let one stalled client hold up a redeploy.
