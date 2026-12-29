@@ -149,6 +149,22 @@ Set `ELEVENLABS_API_KEY` and a **Question voice** panel appears on the quiz mast
 - Without that, the next question is still generated ahead of time so there is no pause. Replays are free, and clips are kept in `DATA_DIR` so they survive a restart. The oldest go once there are 1,000.
 - The site has no login, so anyone who can reach it can use the voice. `ELEVENLABS_DAILY_CHARACTERS` caps what that can cost you.
 
+## Writing quizzes with an AI agent
+
+The site is also an [MCP](https://modelcontextprotocol.io) server, at `/mcp`. An agent can create quizzes with rounds and questions, and edit them later. It cannot run a quiz or delete one.
+
+```sh
+claude mcp add --transport http quiz https://quiz.example.com/mcp
+```
+
+Then ask for something like "make a Christmas quiz with three rounds of ten questions". The agent gives you the quiz master link.
+
+- Connecting needs no login. Creating a quiz returns its code and a **token**, and reading or editing the quiz needs both.
+- The token is the key in the quiz master link, `/host/CODE#TOKEN`. Give an agent that link to let it edit a quiz you made yourself.
+- Edits appear on the quiz master page straight away. A question already on screen stays as it is until it is played again.
+- If the quiz has a voice, edits can make new audio for the next question, as they do on the quiz master page.
+- Quizzes are still deleted after 48 hours without activity. Editing one restarts the clock.
+
 ## Run it
 
 ```sh
@@ -203,6 +219,6 @@ Ranking by which message arrives first would favour whoever has the best wifi. I
 
 ## No authentication
 
-Anyone with a quiz's code can join it or watch the TV view. Controls need the long key in the quiz master link. Anyone who can reach the site can create a quiz.
+Anyone with a quiz's code can join it or watch the TV view. Controls, and editing over MCP, need the long key in the quiz master link. Anyone who can reach the site can create a quiz.
 
 One browser is one player, so to try it alone use a private window or a second device.

@@ -47,6 +47,10 @@ export class Quiz {
     this.updatedAt = Date.now();
   }
 
+  setTitle(rawTitle) {
+    this.title = cleanText(rawTitle, 60) || this.title;
+  }
+
   setTheme(theme) {
     if (typeof theme === 'string' && Object.hasOwn(THEMES, theme)) this.theme = theme;
   }
@@ -164,6 +168,15 @@ export class Quiz {
     if (round) round.name = cleanText(name, 40);
   }
 
+  // Positions count from 1, and anything past the end means last.
+  moveRound(id, position) {
+    const round = this.rounds.find((r) => r.id === id);
+    if (!round) return;
+    this.rounds = this.rounds.filter((r) => r !== round);
+    this.rounds.splice(position - 1, 0, round);
+    if (this.phase === 'lobby') this.roundId = this.rounds[0].id; // still starts with the first
+  }
+
   // The round being played has to stay, and so does the last one.
   removeRound(id) {
     const playing = id === this.roundId && this.phase !== 'lobby' && this.phase !== 'finished';
@@ -225,6 +238,24 @@ export class Quiz {
     if (!blank) return this.addRound(name);
     blank.name = name;
     return blank;
+  }
+
+  // Anything left undefined stays as it is. A question on screen is a copy, so
+  // it does not change under the players.
+  editQuestion(id, { text, answer }) {
+    const question = this.allQuestions.find((q) => q.id === id);
+    if (!question) return;
+    if (text !== undefined) question.text = cleanText(text, 300) || question.text;
+    if (answer !== undefined) question.answer = cleanText(answer, 200);
+  }
+
+  // To the end of the round unless given a position, counting from 1.
+  moveQuestion(id, roundId, position = Infinity) {
+    const question = this.allQuestions.find((q) => q.id === id);
+    const round = this.rounds.find((r) => r.id === roundId);
+    if (!question || !round) return;
+    this.removeQuestion(id);
+    round.questions.splice(position - 1, 0, question);
   }
 
   removeQuestion(id) {
