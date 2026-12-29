@@ -259,6 +259,12 @@ function screen(s) {
 
 const socket = connect(hello, {
   onMessage(msg) { if (msg.type === 'say') say(msg.id); },
+  onGone() {
+    hush();
+    buzzers?.stop();
+    celebrations.stop();
+    document.title = 'Quiz TV';
+  },
   onState(s) {
     if (last && (last.phase !== s.phase || last.asked !== s.asked)) hush();
     const look = s.phase === 'result' && !s.winner ? 'nobody' : s.phase;

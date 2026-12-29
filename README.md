@@ -6,7 +6,7 @@ A live quiz buzzer. Phones are the buttons, the TV shows who was fastest, and yo
 
 ## How it works
 
-1. Open the site and choose **Create quiz**. You land on the quiz master page. Keep its link: it is the only way back to the controls.
+1. Open the site and choose **Create quiz**. You land on the quiz master page. Your browser remembers the quiz, so the home page lists it under **Your quizzes**. To run it from another device, keep the quiz master link.
 2. Put the TV view up with **Cast to TV** or **Open TV view**. It shows a QR code and a four-letter code.
 3. Players scan the code, type a name, take a photo or pick an avatar if they like, choose a buzzer noise and get a big button. A cookie remembers them, so a refresh or a locked phone does not lose their place or score. Tapping their name between questions changes it.
 4. Press **Start question**. Every button goes live and the fastest player gets to answer.
@@ -89,6 +89,12 @@ Starting the next question clears the screen at once. Devices set to reduce moti
 
 ![Home page with forms to join or run a quiz](docs/screenshots/home.png)
 
+## Your quizzes
+
+The home page lists the quizzes this browser runs, with a link back to the controls of each. The list lives in the browser's storage, so clearing site data empties it. Opening a quiz master link on another device adds it to the list there.
+
+**Delete**, on the home page or the quiz master page, removes a quiz with its questions, players, scores and photos. Every connected phone and TV is told straight away, and any that were offline find out when they reconnect. It cannot be undone.
+
 ## Questions
 
 Load a whole list on the quiz master page before you start, then press **Start question** to go through it in order. Paste it, or choose a `.txt` or `.csv` file:
@@ -168,7 +174,7 @@ Any host that runs a container and allows WebSockets will do. Put it behind http
 
 - Run **one instance**. Quizzes live in that process's memory, with a snapshot on disk.
 - Your proxy should set `X-Forwarded-Proto` so the player cookie is marked secure.
-- Quizzes and players' photos are deleted after 48 hours without activity.
+- Quizzes and players' photos are deleted after 48 hours without activity, or when the quiz master deletes the quiz.
 - Photos are shrunk on the phone before sending, which also strips location data. Anyone with a quiz's code can see them.
 
 ### Releases
