@@ -102,16 +102,20 @@ test('a new name keeps the score and shows everywhere, even mid-answer', () => {
   assert.deepEqual([ann.name, ann.score, bob.name], ['Annie', 3, 'Bobby']);
 });
 
-test('the TV never gets the answer early, and nobody but the host gets secrets', () => {
+test('players and the TV get the question at once but the answer only at the end', () => {
   const [quiz, ann] = setup('Ann');
   quiz.addQuestion('Q1', 'SECRET');
   quiz.start(0);
   const see = (role) => JSON.stringify(quiz.view(role, { playerId: ann.id, isConnected: everyone }));
   assert.ok(!see('tv').includes('SECRET'));
   assert.ok(!see('player').includes('SECRET'));
+  for (const role of ['tv', 'player']) assert.ok(see(role).includes('Q1'));
+  quiz.buzz(ann.id, quiz.round, 5, 0);
+  quiz.settle(quiz.round);
+  for (const role of ['tv', 'player']) assert.ok(!see(role).includes('SECRET'));
   for (const role of ['tv', 'player', 'host']) assert.ok(!see(role).includes('token-Ann'));
   quiz.close();
-  assert.ok(see('tv').includes('SECRET'));
+  for (const role of ['tv', 'player']) assert.ok(see(role).includes('SECRET'));
 });
 
 test('removing the player who is answering frees up the question', () => {
