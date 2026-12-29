@@ -1,3 +1,4 @@
+import { AVATARS } from '/avatars.js';
 import { BUZZERS, buzzerById, createBuzzerPlayer } from '/buzzers.js';
 import { $, avatar, codeFromPath, connect, h, keepAwake, plural, post, region, seconds, showError } from '/common.js';
 
@@ -10,9 +11,9 @@ const remembered = () => { try { return localStorage.getItem('name') ?? ''; } ca
 const remember = (name) => { try { localStorage.setItem('name', name); } catch { /* private mode */ } };
 $('name').value = remembered();
 
-// ---- photo ----
+// ---- picture ----
 
-let pendingPhoto; // taken on the join form, sent once we are in
+let pendingPicture; // chosen on the join form, sent once we are in
 
 function toast(message) {
   $('toast').textContent = message;
@@ -34,38 +35,61 @@ async function shrink(file) {
   return { canvas, blob };
 }
 
-async function upload(blob) {
+// Sends a picture: { photo: Blob } or { avatar: name }.
+async function sendPicture({ photo, avatar: picked }) {
   try {
-    const res = await fetch(`/api/quizzes/${code}/photo`, {
-      method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: blob,
+    const res = await fetch(`/api/quizzes/${code}/${photo ? 'photo' : 'avatar'}`, {
+      method: 'POST',
+      headers: { 'content-type': photo ? 'image/jpeg' : 'application/json' },
+      body: photo ?? JSON.stringify({ avatar: picked }),
     });
     if (!res.ok) toast((await res.json()).error);
   } catch {
-    toast('Your photo did not send. Check your connection and try again.');
+    toast('Your picture did not send. Check your connection and try again.');
   }
 }
 
-for (const input of document.querySelectorAll('.photo-input')) {
-  input.addEventListener('change', async () => {
-    const [file] = input.files;
-    input.value = ''; // so picking the same photo again still counts
-    if (!file) return;
-    let photo;
-    try {
-      photo = await shrink(file);
-    } catch {
-      toast('That photo could not be opened. Try taking another.');
-      return;
-    }
-    if (state?.me) {
-      upload(photo.blob);
-      return;
-    }
-    pendingPhoto = photo.blob;
-    $('join-avatar').replaceChildren(h('span', { class: 'avatar' }, photo.canvas));
-    $('photo-label').textContent = 'Retake photo';
-  });
+// Once we are in, a picture is sent straight away. Before that it waits, and
+// the join form shows `preview`.
+function choose(picture, preview) {
+  $('picture').close();
+  if (state?.me) {
+    sendPicture(picture);
+    return;
+  }
+  pendingPicture = picture;
+  $('join-avatar').replaceChildren(h('span', { class: 'avatar' }, preview));
+  $('join-picture').textContent = 'Change picture';
 }
+
+$('photo').addEventListener('change', async () => {
+  const [file] = $('photo').files;
+  $('photo').value = ''; // so picking the same photo again still counts
+  if (!file) return;
+  $('picture').close();
+  let photo;
+  try {
+    photo = await shrink(file);
+  } catch {
+    toast('That photo could not be opened. Try taking another.');
+    return;
+  }
+  choose({ photo: photo.blob }, photo.canvas);
+});
+
+const avatarImage = (name) => h('img', { src: `/avatars/${name}.svg`, alt: '' });
+function openPicture() {
+  const current = state?.me ? state.me.avatar : pendingPicture?.avatar;
+  $('avatars').replaceChildren(...AVATARS.map((name) => h('button', {
+    type: 'button', class: 'avatar', vars: { c: state?.me?.colour ?? '#fff' },
+    'aria-label': name, 'aria-pressed': String(name === current),
+    onclick: () => choose({ avatar: name }, avatarImage(name)),
+  }, avatarImage(name))));
+  $('picture').showModal();
+}
+$('join-picture').addEventListener('click', openPicture);
+$('me-picture').addEventListener('click', openPicture);
+$('picture-cancel').addEventListener('click', () => $('picture').close());
 
 // ---- choosing a buzzer ----
 
@@ -165,6 +189,8 @@ function render() {
   $('join').hidden = !!state.me;
   $('join-title').textContent = state.title;
   document.title = state.title;
+  // Never let the pictures cover a live buzzer.
+  if (state.me && state.phase === 'open') $('picture').close();
   if (!state.me) {
     document.body.dataset.look = 'wait';
     return;
@@ -174,8 +200,9 @@ function render() {
   $('headline').textContent = headline;
   $('detail').textContent = detail;
   $('me').textContent = state.me.name;
-  region($('me-avatar'), [state.me.name, state.me.colour, state.me.photo], () => avatar(state.me));
-  $('photo-change').textContent = state.me.photo ? 'Change' : 'Add photo';
+  region($('me-avatar'), [state.me.name, state.me.colour, state.me.photo, state.me.avatar], () => avatar(state.me));
+  $('photo-change').textContent = state.me.photo || state.me.avatar ? 'Change' : 'Add picture';
+  $('me-picture').disabled = state.phase === 'open';
   $('score').textContent = plural(state.me.score, 'point');
   buzzer.disabled = name !== 'open';
   $('change-buzzer').textContent = `Buzzer: ${buzzerById(state.me.buzzer)?.name ?? 'none'}`;
@@ -209,7 +236,7 @@ buzzer.addEventListener('pointerdown', buzz);
 buzzer.addEventListener('click', buzz);
 buzzer.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('keydown', (e) => {
-  if (e.target.closest?.('dialog, #change-buzzer:enabled')) return;
+  if (e.target.closest?.('dialog, #change-buzzer:enabled, #me-picture:enabled')) return;
   if (e.code === 'Space' && !e.repeat && state?.me) { e.preventDefault(); buzz(); }
 });
 
@@ -223,7 +250,7 @@ $('join').addEventListener('submit', async (e) => {
   $('name').blur();
   offerPicker = true;
   socket.reopen(); // reconnect so the socket carries the new cookie
-  if (pendingPhoto) upload(pendingPhoto);
-  pendingPhoto = undefined;
+  if (pendingPicture) sendPicture(pendingPicture);
+  pendingPicture = undefined;
 });
 keepAwake();

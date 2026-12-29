@@ -129,6 +129,7 @@ input::placeholder { color: #686c8a; }
 .play-join h1 { font-size: clamp(2.2rem, 11vw, 3.5rem); margin-bottom: 2rem; overflow-wrap: anywhere; }
 .photo-row { --avatar: 4rem; display: flex; align-items: center; gap: .9rem; margin-top: 1rem; }
 .photo-row .hint { flex: 1; }
+#join-avatar:empty { display: none; }
 .play-join > .btn { width: 100%; min-height: 58px; font-size: 1.2rem; margin-top: 1rem; }
 .play-main {
   height: 100svh;
@@ -140,8 +141,18 @@ input::placeholder { color: #686c8a; }
   text-align: center;
 }
 .play-main header { display: flex; align-items: center; gap: .75rem; font-weight: 700; }
-.me-photo { --avatar: 3rem; flex: none; display: flex; align-items: center; gap: .5rem; border-radius: 99em; font-weight: 700; }
+.me-photo { --avatar: 3rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; flex: none; display: flex; align-items: center; gap: .5rem; border-radius: 99em; font-weight: 700; }
 .photo-change { font-size: .9375rem; text-decoration: underline; text-underline-offset: .2em; }
+.me-photo:disabled { cursor: default; }
+.me-photo:disabled .photo-change { visibility: hidden; }
+#picture { width: calc(100% - 2.5rem); max-width: 26rem; max-height: calc(100svh - 2rem); overflow-y: auto; margin: auto; padding: 1.5rem; border: 0; border-radius: 20px; background: var(--blue-deep); color: #fff; --fg: #fff; }
+#picture::backdrop { background: rgb(12 16 51 / .6); }
+#picture h2 { font-size: 1.6rem; margin-bottom: 1rem; }
+#picture > .btn { width: 100%; }
+#avatars-label { font-weight: 600; margin: 1.25rem 0 .75rem; }
+#avatars { display: grid; grid-template-columns: repeat(4, 1fr); gap: .75rem; margin-bottom: 1.25rem; }
+#avatars .avatar { width: 100%; height: auto; aspect-ratio: 1; padding: 0; border: 0; cursor: pointer; touch-action: manipulation; }
+#avatars [aria-pressed=true] { box-shadow: 0 0 0 4px var(--yellow); }
 #me { flex: 1; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #score { flex: none; }
 .play-status { padding-top: clamp(1rem, 5svh, 3rem); min-height: 9.5rem; }

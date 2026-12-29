@@ -8,7 +8,7 @@ A live quiz buzzer. Phones are the buttons, the TV shows who was fastest, and yo
 
 1. Open the site and choose **Create quiz**. You land on the quiz master page. Keep its link: it is the only way back to the controls.
 2. Put the TV view up with **Cast to TV** or **Open TV view**. It shows a QR code and a four-letter code.
-3. Players scan the code, type a name, take a photo if they like, choose a buzzer noise and get a big button. A cookie remembers them, so a refresh or a locked phone does not lose their place or score.
+3. Players scan the code, type a name, take a photo or pick an avatar if they like, choose a buzzer noise and get a big button. A cookie remembers them, so a refresh or a locked phone does not lose their place or score.
 4. Press **Start question**. Every button goes live and the fastest player gets to answer.
 5. Mark it **Correct** (one point) or **Wrong** (that player sits out and the buzzers reopen for everyone else).
 
@@ -38,7 +38,7 @@ The background colour tells the room what is happening.
 
 <table>
   <tr>
-    <td align="center" width="20%"><img src="docs/screenshots/player-join.png" alt="Phone form for a name and photo"><br>Join</td>
+    <td align="center" width="20%"><img src="docs/screenshots/player-join.png" alt="Phone form for joining, with a photo button and 16 animal avatars to pick from"><br>Join</td>
     <td align="center" width="20%"><img src="docs/screenshots/player-waiting.png" alt="Phone with a grey button waiting for a question"><br>Waiting</td>
     <td align="center" width="20%"><img src="docs/screenshots/player-live.png" alt="Phone with a live red button"><br>Live</td>
     <td align="center" width="20%"><img src="docs/screenshots/player-first.png" alt="Phone telling the player they were first"><br>First</td>
