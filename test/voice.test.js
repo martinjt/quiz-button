@@ -35,13 +35,13 @@ test('sends the delivery and pace, and pays for repeated words once', async () =
   assert.equal(requests.length, 1);
   assert.equal(requests[0].key, 'secret');
   assert.match(requests[0].url, /^\/v1\/text-to-speech\/voice12345\?/);
-  assert.deepEqual(requests[0].body, { text: '[dramatic, suspenseful] Why?', model_id: 'eleven_v4', voice_settings: { speed: 0.85 } });
-  await voice.speak('Why?', { ...choice, delivery: 'plain' });
+  assert.deepEqual(requests[0].body, { text: '[dramatic, suspenseful] [slowly] Why?', model_id: 'eleven_v4' });
+  await voice.speak('Why?', { ...choice, delivery: 'plain', pace: 'normal' });
   assert.equal(requests[1].body.text, 'Why?');
 });
 
 test('stops at the daily limit', async () => {
-  const voice = make({ dailyCharacters: 30 });
+  const voice = make({ dailyCharacters: 40 });
   await voice.speak('Why?', choice);
   await assert.rejects(voice.speak('Who?', choice), /limit/);
   assert.equal(requests.length, 1);
@@ -55,6 +55,18 @@ test('reports failures without hammering, and a replay tries again', async () =>
   assert.equal(requests.length, 1);
   reply = () => [200, 'mp3'];
   assert.ok(await voice.speak('Why?', choice, { retry: true }));
+});
+
+test('waits and tries again when ElevenLabs is busy, but not forever', async () => {
+  const busy = [429, { detail: { message: 'Too many concurrent requests' } }];
+  const voice = make({ busyWaitMs: 1, dailyCharacters: 40 }); // only enough for one
+  reply = () => (requests.length < 3 ? busy : [200, 'mp3']);
+  assert.equal(String(voice.clip(await voice.speak('Why?', choice))), 'mp3');
+  assert.equal(requests.length, 3);
+  requests = [];
+  reply = () => busy;
+  await assert.rejects(make({ busyWaitMs: 1 }).speak('Why?', choice), /Too many concurrent/);
+  assert.equal(requests.length, 5);
 });
 
 test('a new take replaces the old one only once it is ready', async () => {

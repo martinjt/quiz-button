@@ -3,10 +3,12 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 const MAX_CLIPS = 1000; // five full quizzes, roughly 130 MB of short questions
 const VOICES_TTL_MS = 10 * 60 * 1000;
 const RETRY_AFTER_MS = 30 * 1000;
+const BUSY_RETRIES = 4;
 
 // How a question can be delivered. Eleven v3 and v4 take directions as [tags].
 export const DELIVERIES = {
@@ -19,10 +21,11 @@ export const DELIVERIES = {
   sarcastic: { label: 'Sarcastic', tag: '[sarcastic]' },
   whisper: { label: 'Whispered', tag: '[whispers]' },
 };
+// Pace is a tag too: Eleven v4 accepts the `speed` voice setting but ignores it.
 export const PACES = {
-  slow: { label: 'Slow', speed: 0.85 },
-  normal: { label: 'Normal', speed: 1 },
-  fast: { label: 'Fast', speed: 1.15 },
+  slow: { label: 'Slow', tag: '[slowly]' },
+  normal: { label: 'Normal', tag: '' },
+  fast: { label: 'Fast', tag: '[speaking quickly]' },
 };
 
 // Returns a clean voice choice, or null for "do not read questions out".
@@ -37,13 +40,14 @@ export function cleanChoice(choice) {
 
 export function createVoice({
   apiKey, model = 'eleven_v4', dailyCharacters = 20_000, baseUrl = 'https://api.elevenlabs.io', dir,
+  busyWaitMs = 500,
 }) {
   const clips = new Map(); // key -> { id, bytes, pending, error, failedAt }, oldest first
   let voiceList;
   let today;
   let used = 0;
 
-  async function call(path, options = {}) {
+  async function call(path, options = {}, attempt = 0) {
     let res;
     try {
       res = await fetch(baseUrl + path, {
@@ -55,6 +59,13 @@ export function createVoice({
       throw new Error('Could not reach ElevenLabs.');
     }
     if (res.ok) return res;
+    // Plans only allow a few requests at once. Wait for a gap, longer each time,
+    // and not in step with anything else that is waiting.
+    if (res.status === 429 && attempt < BUSY_RETRIES) {
+      await res.body?.cancel();
+      await sleep(busyWaitMs * 2 ** attempt * (1 + Math.random() / 2));
+      return call(path, options, attempt + 1);
+    }
     const { detail } = await res.json().catch(() => ({}));
     const reason = typeof detail === 'string' ? detail : detail?.message ?? detail?.[0]?.msg;
     if (res.status === 401 && !reason) throw new Error('ElevenLabs did not accept the API key.');
@@ -97,12 +108,13 @@ export function createVoice({
     const res = await call(`/v1/text-to-speech/${choice.id}?output_format=mp3_44100_128`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ text, model_id: model, voice_settings: { speed: PACES[choice.pace].speed } }),
+      body: JSON.stringify({ text, model_id: model }),
     });
     return Buffer.from(await res.arrayBuffer());
   }
 
-  const textFor = (question, choice) => `${DELIVERIES[choice.delivery].tag} ${question}`.trim();
+  const textFor = (question, choice) =>
+    [DELIVERIES[choice.delivery].tag, PACES[choice.pace].tag, question].filter(Boolean).join(' ');
   const keyFor = (text, choice) =>
     createHash('sha256').update(JSON.stringify([text, choice.id, choice.pace, model])).digest('base64url').slice(0, 32);
 
