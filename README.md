@@ -123,7 +123,7 @@ With just one round, none of this appears and you go straight to the questions.
 
 Everyone gets their own noise, which plays on the TV when they buzz first. Players are given a spare one as they join and can swap it for any other that is free, from air horn to whoopee cushion. Each noise belongs to one player at a time, and the list shows who has the rest. Removing a player frees theirs up.
 
-The noises are generated in the browser, so there are no audio files. To add one, add a line to `public/buzzers.js`. If there are more players than noises, the latecomers share a plain buzz.
+The noises are recordings made with ElevenLabs sound effects. They are in `public/buzzers`, so running a quiz does not need a key or cost anything. To add one, add it to `public/buzzers.js`, describe it in `scripts/make-buzzers.js` and run `npm run buzzers` with `ELEVENLABS_API_KEY` set. To make some again, name them: `npm run buzzers -- cow dog`. If there are more players than noises, the latecomers share a plain buzz.
 
 Browsers may block sound until someone clicks on the TV view. The quiz master page tells you if that is the case.
 

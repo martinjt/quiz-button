@@ -10,6 +10,7 @@
   "scripts": {
     "start": "node --import ./telemetry.js server.js",
     "dev": "node --watch --import ./telemetry.js server.js",
+    "buzzers": "node scripts/make-buzzers.js",
     "test": "node --test --test-timeout=20000"
   },
   "dependencies": {

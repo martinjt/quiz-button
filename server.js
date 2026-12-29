@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { SpanStatusCode, trace } from '@opentelemetry/api';
 import { WebSocketServer } from 'ws';
 import { AVATARS } from './public/avatars.js';
+import { BUZZERS } from './public/buzzers.js';
 import { Quiz, cleanText } from './quiz.js';
 import { DELIVERIES, PACES, cleanChoice, createVoice } from './voice.js';
 
@@ -28,6 +29,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
+  '.mp3': 'audio/mpeg',
 };
 
 // Every file we serve is read once at startup, so there are no paths to traverse.
@@ -39,7 +41,8 @@ function loadAssets() {
   };
   const assets = new Map();
   for (const name of ['app.css', 'avatars.js', 'buzzers.js', 'common.js', 'home.js', 'host.js', 'play.js', 'questions.js', 'themes.js', 'decor.js', 'celebrate.js', 'tv.js', 'favicon.svg',
-    'home.html', 'host.html', 'play.html', 'tv.html', ...AVATARS.map((name) => `avatars/${name}.svg`)]) {
+    'home.html', 'host.html', 'play.html', 'tv.html', ...AVATARS.map((name) => `avatars/${name}.svg`),
+    ...BUZZERS.map(({ id }) => `buzzers/${id}.mp3`)]) {
     assets.set(`/${name}`, read(path.join(root, 'public', name)));
   }
   const packageDir = (name) => path.join(root, 'node_modules', name);
@@ -525,7 +528,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
     res.writeHead(200, {
       'content-type': asset.type,
       'content-length': asset.body.length,
-      'cache-control': pathname === '/font.woff2' || pathname.startsWith('/avatars/') ? 'public, max-age=604800' : 'no-cache',
+      'cache-control': pathname === '/font.woff2' || /^\/(avatars|buzzers)\//.test(pathname) ? 'public, max-age=604800' : 'no-cache',
       'content-security-policy':
         "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
     });

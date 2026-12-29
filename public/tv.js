@@ -28,10 +28,11 @@ const sounds = {
   intro: () => [392, 523, 659].forEach((f, i) => tone(f, i * 0.12, 0.35, 'triangle', 0.3)),
   roundEnd: () => [659, 523, 659, 784].forEach((f, i) => tone(f, i * 0.12, 0.3, 'triangle', 0.3)),
   open: () => { tone(660, 0, 0.12, 'triangle', 0.3); tone(990, 0.1, 0.25, 'triangle', 0.3); },
-  locked: ({ winner }) => {
+  locked: async ({ winner }) => {
     // Playing while sound is blocked would queue it up for later.
-    if (winner.buzzer && audio?.state === 'running') buzzers.play(winner.buzzer);
-    else { tone(196, 0, 0.55); tone(147, 0, 0.55); }
+    if (winner.buzzer && audio?.state === 'running' && await buzzers.play(winner.buzzer)) return;
+    tone(196, 0, 0.55);
+    tone(147, 0, 0.55);
   },
   correct: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.3, 'triangle', 0.3)),
   nobody: () => { tone(220, 0, 0.25, 'triangle', 0.3); tone(165, 0.2, 0.45, 'triangle', 0.3); },
