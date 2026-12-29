@@ -53,7 +53,7 @@ export async function post(url, body) {
 }
 
 // The quizzes this browser runs, newest first: [{ code, hostKey, title }].
-const SAVED = 'quiz-button.quizzes';
+const SAVED = 'thingamaquiz.quizzes';
 const MAX_SAVED = 100;
 export function savedQuizzes() {
   try {
