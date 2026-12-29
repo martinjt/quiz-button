@@ -144,6 +144,7 @@ Set `ELEVENLABS_API_KEY` and a **Question voice** panel appears on the quiz mast
 - The key needs access to text to speech and to listing voices. It never leaves the server.
 - **Make all audio** (or **Make the missing 5**, if some are done) in the Questions panel generates every question in advance. Each question shows whether it has audio, with buttons to listen to it on the quiz master page and to make a new take. **Remake all** replaces the lot.
 - ElevenLabs plans limit how many requests can run at once. If that limit is hit, the quiz waits and tries again for a few seconds before reporting it.
+- Choose **Random for each question** to mix voices up, and tick the ones to pick from (none ticked means all of them). Every voice gets a turn before any is used again. Each question keeps its voice, so replays and audio made in advance still match. Changing the ticks only changes questions that have no audio yet, or whose voice you unticked.
 - Changing the voice, delivery or pace needs new audio. The old clips are kept, so changing back is free.
 - Without that, the next question is still generated ahead of time so there is no pause. Replays are free, and clips are kept in `DATA_DIR` so they survive a restart. The oldest go once there are 1,000.
 - The site has no login, so anyone who can reach it can use the voice. `ELEVENLABS_DAILY_CHARACTERS` caps what that can cost you.

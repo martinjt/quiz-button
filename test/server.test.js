@@ -342,6 +342,74 @@ test('audio covers every round, and introductions are ready before they are need
   }
 });
 
+test('random gives each question its own voice, and keeps it', async () => {
+  const spoken = []; // [voice, text]
+  let listed = false;
+  const eleven = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const c of req) body += c;
+    if (req.url.startsWith('/v2/voices')) {
+      const voices = ['voiceAAAA', 'voiceBBBB', 'voiceCCCC'].map((id) => ({ voice_id: id, name: id }));
+      return void res.writeHead(listed ? 200 : 500).end(JSON.stringify(listed ? { voices } : {}));
+    }
+    spoken.push([/text-to-speech\/(\w+)/.exec(req.url)[1], JSON.parse(body).text]);
+    return void res.end('mp3');
+  });
+  await new Promise((resolve) => eleven.listen(0, '127.0.0.1', resolve));
+  await app.close();
+  const options = { elevenLabs: { apiKey: 'secret', baseUrl: `http://127.0.0.1:${eleven.address().port}` } };
+  await listen(options);
+  try {
+    const { code, hostKey } = await (await post('/api/quizzes', {})).json();
+    let host = client({ role: 'host', code, key: hostKey });
+    await host.until((s) => s.rounds);
+    host.send({ type: 'addQuestions', questions: ['1?', '2?', '3?', '4?'].map((text) => ({ text })) });
+    host.send({ type: 'voice', choice: { id: 'random' } });
+    assert.equal((await host.until((s) => s.voice?.error)).voice.choice, null); // no voices to pick from
+
+    listed = true;
+    host.send({ type: 'voice', choice: { id: 'random' } });
+    const chosen = await host.until((s) => s.voice?.choice);
+    assert.deepEqual(chosen.voice.choice, { id: 'random', delivery: 'plain', pace: 'normal' });
+    host.send({ type: 'makeAllAudio' });
+    const allMade = (m) => {
+      const clips = Object.values((m.audio ?? m.voice?.audio)?.clips ?? {});
+      return clips.length === 4 && clips.every((c) => c.id && !c.making);
+    };
+    await host.until(allMade);
+    const voices = Object.fromEntries(spoken.map(([id, text]) => [text, id]));
+    assert.equal(new Set([voices['1?'], voices['2?'], voices['3?']]).size, 3);
+    assert.notEqual(voices['4?'], voices['3?']); // never twice running
+    assert.equal(spoken.length, 4);
+
+    // Turning it off and on again, or restarting, deals the same voices.
+    host.send({ type: 'voice', choice: null });
+    await host.until((s) => s.voice && !s.voice.choice);
+    host.send({ type: 'voice', choice: { id: 'random' } });
+    await host.until(allMade);
+    host.close();
+    await app.close();
+    await listen(options);
+    host = client({ role: 'host', code, key: hostKey });
+    await host.until(allMade);
+    assert.equal(spoken.length, 4);
+
+    // Narrowing the list only replaces voices that are no longer allowed.
+    const from = [voices['1?'], voices['2?']];
+    host.send({ type: 'voice', choice: { id: 'random', from: [...from, 'voiceGONE', '../x'] } });
+    await host.until((s) => s.voice?.choice?.from);
+    host.send({ type: 'makeAllAudio' });
+    await host.until(allMade);
+    const remade = spoken.slice(4);
+    assert.ok(remade.some(([, text]) => text === '3?'));
+    assert.ok(remade.every(([id, text]) => from.includes(id) && !from.includes(voices[text])));
+    host.close();
+  } finally {
+    eleven.close();
+    eleven.closeAllConnections();
+  }
+});
+
 test('every page shows the version', async () => {
   const tagged = createApp({ version: 'v1.2.3' });
   await new Promise((resolve) => tagged.server.listen(0, '127.0.0.1', resolve));

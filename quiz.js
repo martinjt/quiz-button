@@ -8,6 +8,7 @@ export const MAX_COMPENSATION_MS = 250;
 export const MAX_PLAYERS = 200;
 export const MAX_QUESTIONS = 200; // across all rounds
 export const MAX_ROUNDS = 30;
+const MAX_CAST = 1000; // far more than a quiz can hold, but questions can come and go
 
 const COLOURS = ['#f1f2ff', '#ff8fab', '#5ce1e6', '#b8f35d', '#ffa552', '#c8b6ff', '#7ae7b9', '#ff9b85'];
 
@@ -37,6 +38,10 @@ export class Quiz {
     this.winner = null; // { id, name, colour, ms, buzzer }
     this.buzzes = [];
     this.voice = null; // { id, delivery, pace } when questions are read out
+    // For a random voice each time: the voices to pick from, and [words, voice] for
+    // each pick. Kept so the same words always get the same voice.
+    this.voicePool = [];
+    this.voiceCast = [];
     this.theme = 'classic'; // how the TV looks, one of THEMES
     this.openedAt = 0;
     this.updatedAt = Date.now();
@@ -48,6 +53,33 @@ export class Quiz {
 
   setTheme(theme) {
     if (typeof theme === 'string' && Object.hasOwn(THEMES, theme)) this.theme = theme;
+  }
+
+  // ---- voices ----
+
+  // Changes which voices to pick from. Picks that `keep` wants (their audio is
+  // paid for) stay if their voice is still allowed. The rest are picked again.
+  setVoicePool(ids, keep) {
+    if (ids.length === this.voicePool.length && ids.every((id) => this.voicePool.includes(id))) return;
+    this.voicePool = ids;
+    this.voiceCast = this.voiceCast.filter(([text, id]) => ids.includes(id) && keep(text, id));
+  }
+
+  // A random pick from the voices used least, so they all get a turn, and never
+  // the same one twice running unless it is the only one.
+  voiceFor(text) {
+    const known = this.voiceCast.find(([words]) => words === text);
+    if (known) return known[1];
+    const uses = new Map(this.voicePool.map((id) => [id, 0]));
+    for (const [, id] of this.voiceCast) uses.set(id, uses.get(id) + 1);
+    const last = this.voiceCast.at(-1)?.[1];
+    const others = this.voicePool.filter((id) => id !== last || this.voicePool.length === 1);
+    const least = Math.min(...others.map((id) => uses.get(id)));
+    const spare = others.filter((id) => uses.get(id) === least);
+    const picked = spare[randomInt(spare.length)];
+    if (this.voiceCast.length >= MAX_CAST) this.voiceCast.shift();
+    this.voiceCast.push([text, picked]);
+    return picked;
   }
 
   // ---- players ----
