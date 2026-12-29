@@ -2,6 +2,8 @@
 
 A live quiz buzzer. Phones are the buttons, the TV shows who was fastest, and you run it from your laptop or phone. No accounts.
 
+![A question on the TV with everyone playing along the bottom](docs/screenshots/tv-question.png)
+
 ## How it works
 
 1. Open the site and choose **Create quiz**. You land on the quiz master page. Keep its link: it is the only way back to the controls.
@@ -11,6 +13,46 @@ A live quiz buzzer. Phones are the buttons, the TV shows who was fastest, and yo
 5. Mark it **Correct** (one point) or **Wrong** (that player sits out and the buzzers reopen for everyone else).
 
 While a question is live, the TV shows it with everyone playing along the bottom.
+
+## Screens
+
+### On the TV
+
+The background colour tells the room what is happening.
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="docs/screenshots/tv-lobby.png" alt="TV lobby with a large QR code and the names of players who have joined"><br>Waiting for players</td>
+    <td align="center" width="50%"><img src="docs/screenshots/tv-buzzed.png" alt="TV showing the photo and name of the player who buzzed first"><br>Someone buzzed</td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="docs/screenshots/tv-correct.png" alt="TV showing who got the point, the answer and the scores"><br>Correct answer</td>
+    <td align="center" width="50%"><img src="docs/screenshots/tv-final.png" alt="TV showing the winner and the final scores"><br>Final scores</td>
+  </tr>
+</table>
+
+### On players' phones
+
+<table>
+  <tr>
+    <td align="center" width="20%"><img src="docs/screenshots/player-join.png" alt="Phone form for a name and photo"><br>Join</td>
+    <td align="center" width="20%"><img src="docs/screenshots/player-waiting.png" alt="Phone with a grey button waiting for a question"><br>Waiting</td>
+    <td align="center" width="20%"><img src="docs/screenshots/player-live.png" alt="Phone with a live red button"><br>Live</td>
+    <td align="center" width="20%"><img src="docs/screenshots/player-first.png" alt="Phone telling the player they were first"><br>First</td>
+    <td align="center" width="20%"><img src="docs/screenshots/player-beaten.png" alt="Phone telling the player someone else was first"><br>Beaten to it</td>
+  </tr>
+</table>
+
+### For the quiz master
+
+![Quiz master page with the current answer, scores, question list and voice settings](docs/screenshots/quiz-master.png)
+
+### Home page
+
+![Home page with forms to join or run a quiz](docs/screenshots/home.png)
 
 ## Questions
 
