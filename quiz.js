@@ -6,7 +6,7 @@ export const MAX_COMPENSATION_MS = 250;
 export const MAX_PLAYERS = 200;
 export const MAX_QUESTIONS = 200;
 
-const COLOURS = ['#ffd60a', '#ff8fab', '#5ce1e6', '#b8f35d', '#ffa552', '#c8b6ff', '#7ae7b9', '#ff9b85'];
+const COLOURS = ['#f1f2ff', '#ff8fab', '#5ce1e6', '#b8f35d', '#ffa552', '#c8b6ff', '#7ae7b9', '#ff9b85'];
 
 export const cleanText = (value, max) =>
   typeof value === 'string'
@@ -21,7 +21,7 @@ export class Quiz {
     this.code = code;
     this.hostKey = hostKey;
     this.title = title;
-    this.players = []; // { id, token, name, colour, score }
+    this.players = []; // { id, token, name, colour, score, photo }
     this.questions = []; // { id, text, answer, asked }
     this.phase = 'lobby'; // lobby | open | locked | result | finished
     this.round = 0; // goes up every time buzzers open, so stale buzzes can be ignored
@@ -30,6 +30,7 @@ export class Quiz {
     this.lockedOut = []; // player ids that already got this question wrong
     this.winner = null; // { id, name, colour, ms }
     this.buzzes = [];
+    this.voice = null; // { id, delivery, pace } when questions are read out
     this.openedAt = 0;
     this.updatedAt = Date.now();
   }
@@ -49,7 +50,7 @@ export class Quiz {
     if (this.players.length >= MAX_PLAYERS) return { error: 'This quiz is full.' };
     const used = new Set(this.players.map((p) => p.colour));
     const colour = COLOURS.find((c) => !used.has(c)) ?? COLOURS[this.players.length % COLOURS.length];
-    const player = { id: newId(), token, name, colour, score: 0 };
+    const player = { id: newId(), token, name, colour, score: 0, photo: null };
     this.players.push(player);
     return { player };
   }
@@ -77,8 +78,21 @@ export class Quiz {
     this.questions.push({ id: newId(), text, answer: cleanText(rawAnswer, 200), asked: false });
   }
 
+  addQuestions(list) {
+    if (!Array.isArray(list)) return;
+    for (const q of list.slice(0, MAX_QUESTIONS)) this.addQuestion(q?.text, q?.answer);
+  }
+
+  clearQuestions() {
+    this.questions = [];
+  }
+
   removeQuestion(id) {
     this.questions = this.questions.filter((q) => q.id !== id);
+  }
+
+  nextQuestion() {
+    return this.questions.find((q) => !q.asked);
   }
 
   // ---- a round ----
@@ -89,7 +103,7 @@ export class Quiz {
     if (this.phase === 'open' || this.phase === 'locked') return;
     const question = questionId
       ? this.questions.find((q) => q.id === questionId)
-      : this.questions.find((q) => !q.asked);
+      : this.nextQuestion();
     if (questionId && !question) return;
     if (question) question.asked = true;
     this.current = { text: question?.text ?? '', answer: question?.answer ?? '' };
@@ -183,13 +197,14 @@ export class Quiz {
   // ---- what each screen is allowed to see ----
 
   view(role, { playerId, isConnected }) {
+    const photoOf = (id) => this.players.find((p) => p.id === id)?.photo ?? null;
     const base = {
       code: this.code,
       title: this.title,
       phase: this.phase,
       round: this.round,
       asked: this.asked,
-      winner: this.winner,
+      winner: this.winner && { ...this.winner, photo: photoOf(this.winner.id) },
     };
     if (role === 'player') {
       const me = this.players.find((p) => p.id === playerId);
@@ -197,14 +212,14 @@ export class Quiz {
       const rank = this.players.filter((p) => p.score > me.score).length + 1;
       return {
         ...base,
-        me: { name: me.name, colour: me.colour, score: me.score, rank, won: this.winner?.id === me.id },
+        me: { name: me.name, colour: me.colour, photo: me.photo, score: me.score, rank, won: this.winner?.id === me.id },
         canBuzz: this.canBuzz(me.id),
         lockedOut: this.lockedOut.includes(me.id),
       };
     }
     const players = this.players
-      .map(({ id, name, colour, score }) => ({
-        id, name, colour, score, connected: isConnected(id), lockedOut: this.lockedOut.includes(id),
+      .map(({ id, name, colour, score, photo }) => ({
+        id, name, colour, score, photo, connected: isConnected(id), lockedOut: this.lockedOut.includes(id),
       }))
       .sort((a, b) => b.score - a.score);
     const view = { ...base, players, question: this.current?.text ?? '' };

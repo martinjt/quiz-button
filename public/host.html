@@ -21,10 +21,23 @@
   <section id="stage" class="stage" aria-live="polite"></section>
   <section class="panel" id="questions-panel">
     <h2>Questions</h2>
-    <p class="hint">Optional. Write them here to show them on the TV, or leave this empty and read your own out loud.</p>
+    <p class="hint">Optional. Load them here to show them on the TV, or leave this empty and read your own out loud.</p>
     <div id="questions"></div>
+    <details id="import" open>
+      <summary>Load a list</summary>
+      <form id="import-form">
+        <label for="list">Paste one question per line, with the answer after a |</label>
+        <textarea id="list" rows="5" placeholder="Which planet is the largest? | Jupiter"></textarea>
+        <p class="hint">Two columns copied from a spreadsheet work too.</p>
+        <p class="error" role="alert" hidden></p>
+        <div class="row">
+          <button class="btn yellow" id="import-button" disabled>Add questions</button>
+          <label class="btn white photo-pick">Choose a file<input class="photo-input" id="file" type="file" accept=".csv,.txt,.tsv,text/csv,text/plain"></label>
+        </div>
+      </form>
+    </details>
     <form id="add">
-      <label for="q">Question</label>
+      <label for="q">Add one question</label>
       <input id="q" maxlength="300" autocomplete="off" required>
       <label for="a">Answer <span class="hint">only you see it until the question ends</span></label>
       <input id="a" maxlength="200" autocomplete="off">
@@ -34,6 +47,21 @@
 </div>
 <div class="column">
   <section class="panel" id="players-panel"><h2>Players <span id="count"></span></h2><div id="players"></div></section>
+  <section class="panel" id="voice-panel">
+    <h2>Question voice</h2>
+    <p class="hint" id="voice-off">To have questions read out on the TV, start the server with an ElevenLabs API key.</p>
+    <div id="voice-controls" hidden>
+      <p class="hint">Reads each question on the TV as you start it.</p>
+      <label for="voice">Voice</label>
+      <select id="voice"><option value="">Off</option></select>
+      <div class="pair" id="voice-style">
+        <div><label for="delivery">Delivery</label><select id="delivery"></select></div>
+        <div><label for="pace">Pace</label><select id="pace"></select></div>
+      </div>
+      <button class="btn white" type="button" id="sample">Hear a sample here</button>
+      <p class="warn" id="voice-warning" role="status" hidden></p>
+    </div>
+  </section>
   <section class="panel" id="share-panel">
     <h2>TV and invites</h2>
     <div class="share">

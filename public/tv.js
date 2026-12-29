@@ -1,4 +1,4 @@
-import { $, codeFromPath, connect, h, joinUrl, keepAwake, plural, qr, region, seconds, withoutScheme } from '/common.js';
+import { $, avatar, codeFromPath, connect, h, joinUrl, keepAwake, plural, qr, region, seconds, withoutScheme } from '/common.js';
 
 const code = codeFromPath();
 const url = await joinUrl(code);
@@ -26,12 +26,49 @@ const sounds = {
   correct: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.3, 'triangle', 0.3)),
   nobody: () => { tone(220, 0, 0.25, 'triangle', 0.3); tone(165, 0.2, 0.45, 'triangle', 0.3); },
 };
-if (audio && audio.state !== 'running') {
-  $('sound').hidden = false;
-  audio.onstatechange = () => { $('sound').hidden = audio.state === 'running'; };
+
+// The browser may hold sound back until someone clicks. The quiz master is told
+// too, since nobody may be near the TV.
+const hello = { role: 'tv', code, soundOn: audio?.state === 'running' };
+let promptOver = false;
+function showSoundPrompt() {
+  $('sound').hidden = !audio || audio.state === 'running' || (promptOver && !last?.voice);
+}
+if (audio) {
+  audio.onstatechange = () => {
+    hello.soundOn = audio.state === 'running';
+    socket.send({ type: 'sound', on: hello.soundOn });
+    showSoundPrompt();
+  };
   addEventListener('pointerdown', () => audio.resume());
   addEventListener('keydown', () => audio.resume());
-  setTimeout(() => { $('sound').hidden = true; }, 15_000);
+  setTimeout(() => { promptOver = true; showSoundPrompt(); }, 15_000);
+}
+
+// Reading the question out. Starting one clip, or a buzz, cuts off the last.
+let speaking;
+let speech = 0;
+function hush() {
+  speech += 1;
+  speaking?.stop();
+  speaking = undefined;
+}
+async function say(id) {
+  hush();
+  const mine = speech;
+  if (audio?.state !== 'running') return;
+  try {
+    const res = await fetch(`/audio/${id}.mp3`);
+    if (!res.ok) return;
+    const buffer = await audio.decodeAudioData(await res.arrayBuffer());
+    if (mine !== speech) return;
+    speaking = audio.createBufferSource();
+    speaking.buffer = buffer;
+    speaking.connect(audio.destination);
+    speaking.start(audio.currentTime + 0.35); // lets the opening chime finish
+  } catch (error) {
+    console.error('Could not play the question:', error);
+  }
 }
 
 // ---- pieces ----
@@ -44,7 +81,7 @@ const questionText = (text) => h('p', { class: `tv-question${text.length > 80 ? 
 function scores(players, max) {
   const shown = players.slice(0, max);
   return h('ol', { class: 'scores' }, shown.map((p) =>
-    h('li', { vars: { c: p.colour } }, h('span', { class: 'dot' }), h('span', { class: 'name' }, p.name), h('strong', {}, String(p.score)))));
+    h('li', { vars: { c: p.colour } }, avatar(p), h('span', { class: 'name' }, p.name), h('strong', {}, String(p.score)))));
 }
 
 function lobby(s) {
@@ -55,26 +92,46 @@ function lobby(s) {
       h('p', { class: 'lobby-how' }, 'Scan to get your button, or go to'),
       h('p', { class: 'lobby-url' }, withoutScheme(url)),
       h('ul', { class: 'chips' }, s.players.slice(0, 18).map((p) =>
-        h('li', { class: p.connected ? '' : 'away', vars: { c: p.colour } }, p.name)),
+        h('li', { class: p.connected ? '' : 'away', vars: { c: p.colour } }, avatar(p), p.name)),
       extra > 0 && h('li', { class: 'more' }, `and ${extra} more`)),
       !s.players.length && h('p', { class: 'lobby-how' }, 'Waiting for the first player.')),
     h('div', { class: 'qr' }, qr(url)));
 }
 
+// Everyone playing, along the bottom of the question. Picks the largest avatar
+// that fits them all in a band 160 units wide (100 units = screen height).
+function crowdSize(count) {
+  for (let size = 20; size > 4; size--) {
+    const label = size >= 8 ? 4.5 : 1;
+    const perRow = Math.floor(160 / (size * 1.25 + 1));
+    if (Math.ceil(count / perRow) * (size + label) <= 36) return size;
+  }
+  return 4;
+}
+function crowd(players) {
+  return players.map((p) => h('li', { class: p.lockedOut ? 'sitting-out' : p.connected ? '' : 'away' },
+    avatar(p), h('span', { class: 'name' }, p.name)));
+}
+
+// Only what each screen shows, so someone joining does not replay an animation.
+function shownData(s) {
+  if (s.phase === 'open') return [s.phase, s.round, s.question];
+  if (s.phase === 'locked') return [s.phase, s.round, s.winner, s.question];
+  return s;
+}
+
 function screen(s) {
   if (s.phase === 'open') {
-    const out = s.players.filter((p) => p.lockedOut);
     return [
-      h('div', { class: 'tv-centre' },
+      h('div', { class: 'tv-ask' },
         h('p', { class: 'tv-label' }, `Question ${s.asked}`),
-        s.question ? questionText(s.question) : h('p', { class: 'tv-shout' }, 'Buzz now!'),
-        out.length > 0 && h('p', { class: 'tv-note' }, `Sitting out: ${out.map((p) => p.name).join(', ')}`)),
+        s.question ? questionText(s.question) : h('p', { class: 'tv-shout' }, 'Buzz now!')),
       corner(),
     ];
   }
   if (s.phase === 'locked') {
     return h('div', { class: 'tv-centre' },
-      h('p', { class: 'tv-label' }, `First in ${seconds(s.winner.ms)}`),
+      h('div', { class: 'tv-first' }, avatar(s.winner), h('p', { class: 'tv-label' }, `First in ${seconds(s.winner.ms)}`)),
       bigName(s.winner.name),
       s.question && h('p', { class: 'tv-note' }, s.question));
   }
@@ -103,14 +160,23 @@ function screen(s) {
   return lobby(s);
 }
 
-connect({ role: 'tv', code }, {
+const socket = connect(hello, {
+  onMessage(msg) { if (msg.type === 'say') say(msg.id); },
   onState(s) {
+    if (last && (last.phase !== s.phase || last.asked !== s.asked)) hush();
     const look = s.phase === 'result' && !s.winner ? 'nobody' : s.phase;
     document.body.dataset.phase = look;
     document.title = s.title;
-    region($('screen'), { ...s, code: undefined }, () => screen(s));
+    region($('screen'), shownData(s), () => screen(s));
+    const everyone = s.phase === 'open' ? [...s.players].sort((a, b) => a.name.localeCompare(b.name)) : [];
+    const size = crowdSize(everyone.length);
+    $('crowd').hidden = !everyone.length;
+    $('crowd').className = size >= 8 ? '' : 'faces-only';
+    $('crowd').style.setProperty('--size', size);
+    region($('crowd'), everyone.map(({ score, ...p }) => p), () => crowd(everyone));
     if (last && (last.phase !== s.phase || last.round !== s.round)) sounds[look === 'result' ? 'correct' : look]?.();
     last = s;
+    showSoundPrompt();
   },
 });
 keepAwake();

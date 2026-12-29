@@ -7,6 +7,10 @@ services:
     environment:
       # The address players will use, e.g. https://quiz.example.com
       PUBLIC_URL: ${PUBLIC_URL:-}
+      # Optional: reads questions out on the TV.
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      ELEVENLABS_MODEL: ${ELEVENLABS_MODEL:-}
+      ELEVENLABS_DAILY_CHARACTERS: ${ELEVENLABS_DAILY_CHARACTERS:-}
     volumes:
       - quiz-data:/data
 
