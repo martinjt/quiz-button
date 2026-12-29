@@ -278,7 +278,7 @@ input::placeholder { color: #686c8a; }
 .stage .row { margin-top: .4rem; }
 .row.big .btn { min-height: 72px; font-size: 1.35rem; flex: 1 1 9rem; border-radius: 16px; }
 [data-phase=open] .stage { --stage: var(--yellow); color: var(--ink); }
-[data-phase=locked] .stage { --stage: var(--ink); }
+[data-phase=locked] .stage, [data-phase=intro] .stage, [data-phase=roundEnd] .stage { --stage: var(--ink); }
 [data-phase=result] .stage { --stage: var(--green); }
 .panel { background: #fff; border-radius: 24px; padding: 1.5rem; min-width: 0; }
 .panel h2 { font-size: 1.35rem; margin-bottom: .75rem; }
@@ -292,7 +292,16 @@ input::placeholder { color: #686c8a; }
 .list strong { min-width: 1.6rem; text-align: center; font-variant-numeric: tabular-nums; }
 .list .away .avatar { opacity: .35; }
 .list .number { flex: none; min-width: 1.6rem; color: #555a7a; font-variant-numeric: tabular-nums; }
-#questions .list { max-height: 26rem; overflow-y: auto; }
+#questions { max-height: 36rem; overflow-y: auto; margin-top: .75rem; }
+.round + .round { margin-top: 1.5rem; }
+.round-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.round-head h3 { flex: 1 1 10rem; min-width: 0; font-size: 1.1rem; line-height: 1.2; font-weight: 800; overflow-wrap: anywhere; }
+.round-head small { display: block; font-size: .875rem; font-weight: 500; color: #555a7a; }
+.round-head .badge { margin-left: .5rem; padding: .1rem .5rem; border-radius: 99em; background: var(--blue); color: #fff; font-size: .8125rem; font-weight: 700; vertical-align: .1em; }
+#add-round { margin: 1rem 0; }
+#add-round .pair { grid-template-columns: 1fr auto; }
+#add-round input { background: #eceef8; }
+#add-to { margin-bottom: 1rem; }
 #questions .row { margin-top: .75rem; }
 #audio-bar:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 1rem 0 .5rem; }
 #audio-bar p { flex: 1 1 11rem; font-weight: 600; }
@@ -344,6 +353,7 @@ select { width: 100%; min-height: 48px; font: inherit; font-weight: 600; color: 
 .tv { --u: min(1vh, .5625vw); height: 100vh; overflow: hidden; font-size: 2.6vh; }
 .tv #screen { height: 100vh; padding: 6vh 5vw; }
 .tv[data-phase=open] { --bg: var(--open, var(--yellow)); --fg: var(--ink); }
+.tv[data-phase=intro], .tv[data-phase=roundEnd] { --bg: var(--idle, var(--ink)); }
 .tv[data-phase=locked] { --bg: var(--locked, var(--red)); }
 .tv[data-phase=result] { --bg: var(--correct, var(--green)); }
 .tv .name, .tv-question { overflow-wrap: anywhere; }
@@ -407,6 +417,7 @@ select { width: 100%; min-height: 48px; font: inherit; font-weight: 600; color: 
 .scores li { --avatar: 7vh; display: flex; align-items: center; gap: 2vh; font-size: 4.6vh; font-weight: 700; padding: .9vh 0; }
 .scores li + li { border-top: 2px solid rgb(255 255 255 / .3); }
 .scores .name { flex: 1; min-width: 0; line-height: 1.1; }
+.scores .gained { color: var(--yellow); }
 .scores strong { font-variant-numeric: tabular-nums; }
 #sound { position: fixed; left: 5vw; top: 3vh; font: inherit; font-weight: 700; color: inherit; background: var(--bg); border: 2px solid currentColor; border-radius: 1.4vh; padding: .8vh 2vh; cursor: pointer; }
 

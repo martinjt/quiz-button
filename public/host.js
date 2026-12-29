@@ -10,18 +10,33 @@ const socket = connect({ role: 'host', code, key: location.hash.slice(1) }, { on
 const act = (type, extra) => () => socket.send({ type, ...extra });
 const button = (style, label, onclick, extra) => h('button', { class: `btn ${style}`, type: 'button', onclick, ...extra }, label);
 
+const allQuestions = (s) => s.rounds.flatMap((r) => r.questions);
+
 function stage(s) {
   const connected = s.players.filter((p) => p.connected).length;
-  const next = s.questions.find((q) => !q.asked);
-  const startLabel = s.asked ? 'Start next question' : 'Start question';
+  const playing = s.rounds.find((r) => r.id === s.roundId);
+  const nextRound = s.rounds.find((r) => r.id === s.nextRoundId);
+  const many = s.rounds.length > 1;
+  const next = playing.questions.find((q) => !q.asked);
+  const listDone = playing.questions.length > 0 && !next;
   const upNext = next
-    ? [h('p', { class: 'kicker' }, `Up next: ${s.questions.indexOf(next) + 1} of ${s.questions.length}`), h('p', { class: 'stage-question' }, next.text), next.answer && h('p', { class: 'answer' }, `Answer: ${next.answer}`)]
-    : [h('p', { class: 'stage-question' }, s.questions.length ? 'That was the last question on your list. Finish the quiz, or read out one more.' : 'Read out a question, then start the buzzers.')];
+    ? [h('p', { class: 'kicker' }, `Up next: ${playing.questions.indexOf(next) + 1} of ${playing.questions.length}`), h('p', { class: 'stage-question' }, next.text), next.answer && h('p', { class: 'answer' }, `Answer: ${next.answer}`)]
+    : [h('p', { class: 'stage-question' }, !listDone ? 'Read out a question, then start the buzzers.'
+      : many ? 'That was the last question in this round.'
+      : 'That was the last question on your list. Finish the quiz, or read out one more.')];
   const question = [
-    h('p', { class: 'kicker' }, `Question ${s.asked}`),
+    h('p', { class: 'kicker' }, many ? `${s.round.title}, question ${s.round.asked}` : `Question ${s.round.asked}`),
     s.question && h('p', { class: 'stage-question' }, s.question),
     s.answer && h('p', { class: 'answer' }, `Answer: ${s.answer}`),
   ];
+  const startButton = (style, label) => button(style, label, act('start'), { disabled: !connected });
+  const waiting = !connected && h('p', { class: 'hint' }, 'Waiting for someone to join.');
+  const describe = (r) => [
+    h('p', { class: 'kicker' }, `Round ${s.rounds.indexOf(r) + 1} of ${s.rounds.length}`),
+    h('p', { class: 'stage-question' }, r.name || r.title),
+    h('p', { class: 'answer' }, r.questions.length ? plural(r.questions.length, 'question') : 'No written questions, so read out your own.'),
+  ];
+  const startRound = (r) => button('yellow', `Start ${r.name ? `round ${s.rounds.indexOf(r) + 1}` : r.title.toLowerCase()}`, act('startRound', { id: r.id }), { disabled: !connected });
 
   const canRead = s.voice.choice && s.question && s.voice.tv !== 'none';
   const again = canRead && button('white', 'Read it out again', act('replay'));
@@ -45,13 +60,38 @@ function stage(s) {
         h('div', { class: 'row' }, button('yellow', 'Play again with scores at zero', act('restart'))),
       ];
     }
+    case 'intro':
+      return [
+        h('h2', {}, s.round.title), h('p', { class: 'hint' }, 'The TV is introducing this round.'), ...upNext,
+        h('div', { class: 'row big' }, startButton('yellow', 'Start question')), waiting,
+      ];
+    case 'roundEnd':
+      return [
+        h('h2', {}, `${s.round.title} is over`),
+        h('p', { class: 'hint' }, 'The TV is showing the scores for the round.'),
+        ...(nextRound ? describe(nextRound) : [h('p', { class: 'stage-question' }, 'That was the last round.')]),
+        h('div', { class: 'row big' }, nextRound ? startRound(nextRound) : button('yellow', 'Finish the quiz', act('finish'))),
+        nextRound && h('div', { class: 'row' }, button('quiet', 'Finish the quiz now', act('finish'))),
+        waiting,
+      ];
     default:
+      if (s.phase === 'lobby' && many) {
+        return [
+          h('h2', {}, `${plural(connected, 'player')} ready`), ...describe(nextRound),
+          h('div', { class: 'row big' }, startRound(nextRound)), waiting,
+        ];
+      }
       return [
         h('h2', {}, s.phase === 'lobby' ? `${plural(connected, 'player')} ready` : s.winner ? `${s.winner.name} gets a point` : 'Nobody got it'),
         ...upNext,
-        h('div', { class: 'row big' }, button('yellow', startLabel, act('start'), { disabled: !connected })),
-        s.phase === 'result' && h('div', { class: 'row' }, button('quiet', 'Finish the quiz', act('finish'))),
-        !connected && h('p', { class: 'hint' }, 'Waiting for someone to join.'),
+        h('div', { class: 'row big' }, many && listDone
+          ? button('yellow', 'Finish round', act('finishRound'))
+          : startButton('yellow', s.asked ? 'Start next question' : 'Start question')),
+        s.phase === 'result' && h('div', { class: 'row' },
+          many && listDone && startButton('quiet', 'Read out one more'),
+          many && !listDone && button('quiet', 'Finish round', act('finishRound')),
+          !many && button('quiet', 'Finish the quiz', act('finish'))),
+        waiting,
       ];
   }
 }
@@ -75,31 +115,61 @@ function questionRow(q, i, canStart) {
     button('step', '×', act('removeQuestion', { id: q.id }), { 'aria-label': `Delete: ${q.text}` }));
 }
 
+function roundBlock(s, round, canStart) {
+  const many = s.rounds.length > 1;
+  const playing = many && round.id === s.roundId && s.phase !== 'lobby' && s.phase !== 'finished';
+  const count = round.questions.length;
+  const list = count > 0 && h('ol', { class: 'list' }, round.questions.map((q, i) => questionRow(q, i, canStart)));
+  if (!many && !round.name) return list;
+  const rename = () => {
+    const name = prompt('Round name', round.name);
+    if (name !== null) act('renameRound', { id: round.id, name })();
+  };
+  const remove = () => {
+    if (!count || confirm(`Remove ${round.title} and its ${plural(count, 'question')}?`)) act('removeRound', { id: round.id })();
+  };
+  return h('div', { class: 'round' },
+    h('div', { class: 'round-head' },
+      h('h3', {}, round.title, playing && h('span', { class: 'badge' }, 'Playing'), h('small', {}, `Round ${s.rounds.indexOf(round) + 1}, ${count ? plural(count, 'question') : 'no written questions'}`)),
+      button('step wide', 'Rename', rename, { 'aria-label': `Rename ${round.title}` }),
+      many && button('step wide', round.asked ? 'Play again' : 'Start', act('startRound', { id: round.id }), { disabled: !canStart, 'aria-label': `Start round: ${round.title}` }),
+      many && button('step', '×', remove, { disabled: playing, 'aria-label': `Remove ${round.title}` })),
+    list);
+}
+
 let loaded; // how many questions the quiz has
+let roundCount;
 
 function render(s) {
-  if (loaded === undefined && s.questions.length) $('import').open = false;
+  const total = allQuestions(s).length;
+  if (loaded === undefined && total) $('import').open = false;
   document.body.dataset.phase = s.phase === 'result' && !s.winner ? 'nobody' : s.phase;
   document.title = `${s.title}: quiz master`;
   $('title').textContent = s.title;
   $('code').textContent = s.code;
   const connected = s.players.filter((p) => p.connected).length;
-  const next = s.questions.find((q) => !q.asked);
-  region($('stage'), [s.phase, s.round, s.asked, s.winner, s.question, s.answer, connected, next, s.questions.length, s.voice.choice, s.voice.tv], () => stage(s));
+  region($('stage'), [s.phase, s.turn, s.asked, s.winner, s.question, s.answer, connected, s.round, s.rounds, s.nextRoundId, s.voice.choice, s.voice.tv], () => stage(s));
   $('count').textContent = s.players.length || '';
   region($('players'), s.players, () => s.players.length
     ? h('ul', { class: 'list' }, s.players.map(playerRow))
     : h('p', { class: 'hint' }, 'Nobody has joined yet. Put the TV view up so people can scan the code.'));
   const canStart = connected > 0 && s.phase !== 'open' && s.phase !== 'locked';
-  region($('questions'), [s.questions, canStart], () => s.questions.length
-    ? [
-      h('ol', { class: 'list' }, s.questions.map((q, i) => questionRow(q, i, canStart))),
-      h('div', { class: 'row' }, button('white', 'Remove all questions', () => {
-        if (confirm(`Remove all ${s.questions.length} questions?`)) act('clearQuestions')();
-      })),
-    ] : undefined);
-  loaded = s.questions.length;
-  questions = s.questions;
+  region($('questions'), [s.rounds, s.roundId, s.phase, canStart], () => [
+    ...s.rounds.map((r) => roundBlock(s, r, canStart)),
+    total > 0 && h('div', { class: 'row' }, button('white', 'Remove all questions', () => {
+      const what = s.rounds.length > 1 ? `all ${s.rounds.length} rounds and their questions` : `all ${total} questions`;
+      if (confirm(`Remove ${what}?`)) act('clearQuestions')();
+    }, { disabled: s.phase === 'open' || s.phase === 'locked' })),
+  ]);
+  $('add-to').hidden = s.rounds.length < 2;
+  const target = $('target').value;
+  region($('target'), s.rounds.map((r) => [r.id, r.title]), () => s.rounds.map((r) => h('option', { value: r.id }, r.title)));
+  // Someone who has just added a round wants to fill it.
+  const grew = roundCount !== undefined && s.rounds.length > roundCount;
+  $('target').value = !grew && s.rounds.some((r) => r.id === target) ? target : s.rounds.at(-1).id;
+  roundCount = s.rounds.length;
+  loaded = total;
+  questions = allQuestions(s);
   if (document.activeElement !== $('theme')) $('theme').value = s.theme;
   // With a question voice on, its own panel says this.
   $('sound-warning').hidden = s.voice.tv !== 'blocked' || Boolean(s.voice.choice);
@@ -107,9 +177,14 @@ function render(s) {
   renderAudio();
 }
 
+$('add-round').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (socket.send({ type: 'addRound', name: $('round-name').value })) e.target.reset();
+});
+
 $('add').addEventListener('submit', (e) => {
   e.preventDefault();
-  if (!socket.send({ type: 'addQuestion', text: $('q').value, answer: $('a').value })) return;
+  if (!socket.send({ type: 'addQuestion', text: $('q').value, answer: $('a').value, roundId: $('target').value })) return;
   e.target.reset();
   $('q').focus();
 });
@@ -266,7 +341,7 @@ function addList(questions) {
   if (questions.length > room) {
     return showError(form, `A quiz holds ${MAX_QUESTIONS} questions. That list has ${questions.length} and there is room for ${room}.`);
   }
-  if (!socket.send({ type: 'addQuestions', questions })) return showError(form, 'Not connected. Try again in a moment.');
+  if (!socket.send({ type: 'addQuestions', questions, roundId: $('target').value })) return showError(form, 'Not connected. Try again in a moment.');
   showError(form);
   $('list').value = '';
   countList();
@@ -274,9 +349,11 @@ function addList(questions) {
 }
 
 function countList() {
-  const found = parseQuestions($('list').value).length;
-  $('import-button').disabled = !found;
-  $('import-button').textContent = found ? `Add ${plural(found, 'question')}` : 'Add questions';
+  const found = parseQuestions($('list').value);
+  const rounds = new Set(found.map((q) => q.round?.toLowerCase()).filter(Boolean)).size;
+  $('import-button').disabled = !found.length;
+  $('import-button').textContent = !found.length ? 'Add questions'
+    : `Add ${plural(found.length, 'question')}${rounds ? ` in ${plural(rounds, 'round')}` : ''}`;
 }
 
 $('list').addEventListener('input', countList);

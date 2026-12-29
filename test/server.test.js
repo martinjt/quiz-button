@@ -77,9 +77,9 @@ test('a whole question, end to end, surviving a restart', async () => {
   assert.equal((await ann.until((s) => s.taken[second] === 'Bob')).me.buzzer, first);
 
   host.send({ type: 'start' });
-  const { round } = await ann.until((s) => s.phase === 'open');
+  const { turn } = await ann.until((s) => s.phase === 'open');
   ann.send({ type: 'correct' }); // players cannot use host controls
-  ann.send({ type: 'buzz', round });
+  ann.send({ type: 'buzz', turn });
   assert.equal((await tv.until((s) => s.phase === 'locked')).winner.buzzer, first);
   assert.equal((await bob.until((s) => s.phase === 'locked')).me.won, false);
   host.send({ type: 'correct' });
@@ -164,12 +164,13 @@ test('a full question list loads in one go and runs in order', async () => {
   await host.until((s) => s.players);
   const questions = Array.from({ length: 210 }, (_, i) => ({ text: `${i} ${'é'.repeat(290)}`, answer: 'a'.repeat(200) }));
   host.send({ type: 'addQuestions', questions: [null, { text: 5 }, ...questions] });
-  const s = await host.until((v) => v.questions?.length);
-  assert.equal(s.questions.length, 198); // the first 200 entries, less the two bad ones
+  const s = await host.until((v) => v.rounds?.[0].questions.length);
+  assert.equal(s.rounds[0].questions.length, 198); // the first 200 entries, less the two bad ones
   host.send({ type: 'start' });
   assert.match((await host.until((v) => v.phase === 'open')).question, /^0 /);
+  host.send({ type: 'close' });
   host.send({ type: 'clearQuestions' });
-  await host.until((v) => v.questions.length === 0);
+  await host.until((v) => v.rounds[0].questions.length === 0);
   host.close();
 });
 
@@ -185,7 +186,7 @@ test('the quiz master picks the TV theme, and it survives a restart', async () =
   phone.close();
   for (const theme of ['nope', 'toString', ['halloween'], null]) host.send({ type: 'theme', theme });
   host.send({ type: 'addQuestion', text: 'sent after the bad themes' });
-  assert.equal((await host.until((s) => s.questions?.length)).theme, 'christmas');
+  assert.equal((await host.until((s) => s.rounds?.[0].questions?.length)).theme, 'christmas');
 
   await app.close();
   await listen();
@@ -235,10 +236,10 @@ test('the quiz master makes, remakes and hears audio for every question', async 
     const { code, hostKey } = await (await post('/api/quizzes', {})).json();
     const host = client({ role: 'host', code, key: hostKey });
     const list = ['One?', 'Two?', 'Three?', 'Four?', 'Five?'];
-    await host.until((m) => m.questions);
+    await host.until((m) => m.rounds);
     host.send({ type: 'makeAllAudio' }); // no voice yet, so nothing happens
     host.send({ type: 'addQuestions', questions: list.map((text) => ({ text })) });
-    assert.equal((await host.until((s) => s.questions?.length === 5)).voice.audio, null);
+    assert.equal((await host.until((s) => s.rounds?.[0].questions.length === 5)).voice.audio, null);
     host.send({ type: 'voice', choice: { id: 'voice12345' } });
     const settled = (ok) => host.until((m) => {
       const audio = m.audio ?? m.voice?.audio;
@@ -262,6 +263,42 @@ test('the quiz master makes, remakes and hears audio for every question', async 
     assert.deepEqual(third.map((c) => c.id), second.map((c) => c.id)); // nothing lost
     assert.ok(spoken.length <= 14, 'gave up early');
     host.close();
+  } finally {
+    eleven.close();
+    eleven.closeAllConnections();
+  }
+});
+
+test('audio covers every round, and introductions are ready before they are needed', async () => {
+  const spoken = [];
+  const eleven = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const c of req) body += c;
+    spoken.push(JSON.parse(body).text);
+    res.end('mp3');
+  });
+  await new Promise((resolve) => eleven.listen(0, '127.0.0.1', resolve));
+  await app.close();
+  await listen({ elevenLabs: { apiKey: 'secret', baseUrl: `http://127.0.0.1:${eleven.address().port}` } });
+  try {
+    const { code, hostKey } = await (await post('/api/quizzes', {})).json();
+    const cookie = await join(code, 'Ann');
+    const host = client({ role: 'host', code, key: hostKey });
+    const tv = client({ role: 'tv', code });
+    const ann = client({ role: 'player', code }, cookie);
+    await host.until((s) => s.players?.[0]?.connected);
+    host.send({ type: 'addQuestions', questions: [{ text: 'S1?', round: 'Space' }, { text: 'S2?', round: 'Space' }, { text: 'A1?', round: 'Art' }] });
+    host.send({ type: 'voice', choice: { id: 'voice12345' } });
+    host.send({ type: 'makeAllAudio' });
+    await host.until((m) => {
+      const clips = Object.values((m.audio ?? m.voice?.audio)?.clips ?? {});
+      return clips.length === 3 && clips.every((c) => c.id && !c.making);
+    });
+    assert.deepEqual([...spoken].sort(), ['A1?', 'Round 1. Space.', 'S1?', 'S2?']);
+    host.send({ type: 'startRound' });
+    await tv.until((m) => m.type === 'say');
+    assert.equal(spoken.length, 4); // the introduction was already there
+    for (const client of [host, tv, ann]) client.close();
   } finally {
     eleven.close();
     eleven.closeAllConnections();

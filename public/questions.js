@@ -1,21 +1,29 @@
 // Turns a pasted or uploaded list into questions. Accepts one question per line
-// with an optional answer after a "|" or a tab (what you get when copying two
-// spreadsheet columns), or a CSV file.
+// with an optional answer after a "|" or a tab (what you get when copying
+// spreadsheet columns), or a CSV file. A "# Music" line, or a third column,
+// says which round the questions are in.
 
 export function parseQuestions(input, { csv = false } = {}) {
   const text = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
-  const rows = csv ? parseCsv(text) : text.split('\n').map(splitLine);
-  return rows
-    .map(([question = '', answer = '']) => ({
-      text: question.trim().replace(/^\d{1,3}[.)]\s+/, ''), // "12. What…" from a numbered list
+  const rows = csv ? parseCsv(text) : text.split('\n').map((line) => line.split(/[\t|]/));
+  const found = [];
+  let heading = '';
+  rows.forEach(([question = '', answer = '', column = ''], i) => {
+    const first = question.trim();
+    if (!first || (i === 0 && /^questions?$/i.test(first))) return;
+    const title = /^#+\s*(.+)$/.exec(first);
+    if (title && !answer.trim()) {
+      heading = title[1].trim();
+      return;
+    }
+    const round = column.trim() || heading;
+    found.push({
+      text: first.replace(/^\d{1,3}[.)]\s+/, ''), // "12. What…" from a numbered list
       answer: answer.trim(),
-    }))
-    .filter(({ text: question }, i) => question && !(i === 0 && /^questions?$/i.test(question)));
-}
-
-function splitLine(line) {
-  const at = line.search(/[\t|]/);
-  return at < 0 ? [line] : [line.slice(0, at), line.slice(at + 1)];
+      ...(round && { round }),
+    });
+  });
+  return found;
 }
 
 function parseCsv(text) {

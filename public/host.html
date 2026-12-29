@@ -24,12 +24,20 @@
     <p class="hint">Optional. Load them here to show them on the TV, or leave this empty and read your own out loud.</p>
     <div id="audio-bar"></div>
     <div id="questions"></div>
+    <form id="add-round">
+      <label for="round-name">Add a round</label>
+      <div class="pair"><input id="round-name" maxlength="40" placeholder="Music" autocomplete="off"><button class="btn white">Add round</button></div>
+    </form>
+    <div id="add-to" hidden>
+      <label for="target">Put new questions in</label>
+      <select id="target"></select>
+    </div>
     <details id="import" open>
       <summary>Load a list</summary>
       <form id="import-form">
         <label for="list">Paste one question per line, with the answer after a |</label>
-        <textarea id="list" rows="5" placeholder="Which planet is the largest? | Jupiter"></textarea>
-        <p class="hint">Two columns copied from a spreadsheet work too.</p>
+        <textarea id="list" rows="5" placeholder="# Space&#10;Which planet is the largest? | Jupiter&#10;# Art&#10;Who painted Guernica? | Picasso"></textarea>
+        <p class="hint">A line starting with # begins a new round. Columns copied from a spreadsheet work too: question, answer, round.</p>
         <p class="error" role="alert" hidden></p>
         <div class="row">
           <button class="btn yellow" id="import-button" disabled>Add questions</button>
