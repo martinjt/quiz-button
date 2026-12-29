@@ -171,6 +171,17 @@ Any host that runs a container and allows WebSockets will do. Put it behind http
 - Quizzes and players' photos are deleted after 48 hours without activity.
 - Photos are shrunk on the phone before sending, which also strips location data. Anyone with a quiz's code can see them.
 
+### Releases
+
+Pushing a version tag runs the tests, then builds the image and publishes it to `ghcr.io/martinjt/quiz-button`:
+
+```sh
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+`v1.2.3` is published as `1.2.3`, `1.2` and `latest`. Every page shows the version in its corner, or `dev` if the image was not built from a tag.
+
 ## Chromecast
 
 **Cast to TV** works in Chrome on a computer, over https. Anywhere else, open the TV view in Chrome and choose Cast from its menu, or open `/tv/CODE` in the TV's own browser. If the TV is silent, click once on the TV view to allow sound.

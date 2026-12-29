@@ -33,7 +33,7 @@ const TYPES = {
 };
 
 // Every file we serve is read once at startup, so there are no paths to traverse.
-function loadAssets() {
+function loadAssets(version) {
   const read = (file) => {
     const type = TYPES[path.extname(file)];
     if (!type) throw new Error(`No content type for ${file}`);
@@ -44,6 +44,9 @@ function loadAssets() {
     'home.html', 'host.html', 'play.html', 'tv.html', ...AVATARS.map((name) => `avatars/${name}.svg`),
     ...BUZZERS.map(({ id }) => `buzzers/${id}.mp3`)]) {
     assets.set(`/${name}`, read(path.join(root, 'public', name)));
+  }
+  for (const [name, asset] of assets) {
+    if (name.endsWith('.html')) asset.body = Buffer.from(asset.body.toString().replace('%VERSION%', () => version));
   }
   const packageDir = (name) => path.join(root, 'node_modules', name);
   assets.set('/font.woff2', read(path.join(packageDir('@fontsource-variable/bricolage-grotesque'),
@@ -82,11 +85,11 @@ async function readBytes(req, limit) {
   return Buffer.concat(chunks);
 }
 
-export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
+export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev' } = {}) {
   const voice = elevenLabs?.apiKey ? createVoice({ ...elevenLabs, dir: dataDir && path.join(dataDir, 'audio') }) : undefined;
   const voiceErrors = new WeakMap(); // quiz -> the last thing that went wrong
   const audioJobs = new Map(); // quiz -> { done, total, failed, stopping } while making a batch
-  const assets = loadAssets();
+  const assets = loadAssets(version);
   // PUBLIC_URL may include a path, such as https://example.com/quiz. Requests are
   // accepted with or without it, so local health checks need not know about it.
   const basePath = publicUrl ? new URL(publicUrl).pathname.replace(/\/+$/, '') : '';
@@ -674,6 +677,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 3000;
   const app = createApp({
     dataDir: process.env.DATA_DIR || path.join(root, 'data'),
+    version: process.env.APP_VERSION || undefined,
     publicUrl: (process.env.PUBLIC_URL || '').replace(/\/+$/, ''),
     elevenLabs: {
       apiKey: process.env.ELEVENLABS_API_KEY,
