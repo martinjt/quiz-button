@@ -52,6 +52,7 @@ export class Quiz {
     if (clash) return { error: `Someone is already called ${name}. Try another name.` };
     if (existing) {
       existing.name = name;
+      if (this.winner?.id === existing.id) this.winner.name = name;
       return { player: existing };
     }
     if (this.players.length >= MAX_PLAYERS) return { error: 'This quiz is full.' };

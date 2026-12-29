@@ -88,6 +88,20 @@ test('names are cleaned and must be unique', () => {
   assert.equal(quiz.players.length, 1);
 });
 
+test('a new name keeps the score and shows everywhere, even mid-answer', () => {
+  const [quiz, ann, bob] = setup('Ann', 'Bob');
+  ann.score = 3;
+  quiz.start(0);
+  quiz.buzz(ann.id, quiz.round, 5, 0);
+  quiz.settle(quiz.round);
+  quiz.join('token-Bob', 'Bobby');
+  assert.equal(quiz.winner.name, 'Ann');
+  assert.ok(quiz.join('token-Ann', 'bobby').error);
+  quiz.join('token-Ann', 'Annie');
+  assert.equal(quiz.winner.name, 'Annie');
+  assert.deepEqual([ann.name, ann.score, bob.name], ['Annie', 3, 'Bobby']);
+});
+
 test('the TV never gets the answer early, and nobody but the host gets secrets', () => {
   const [quiz, ann] = setup('Ann');
   quiz.addQuestion('Q1', 'SECRET');
