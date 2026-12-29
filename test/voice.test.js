@@ -114,5 +114,7 @@ test('lists every page of voices', async () => {
 test('only accepts sensible voice choices', () => {
   assert.equal(cleanChoice({ id: '../../v1/user' }), null);
   assert.equal(cleanChoice(null), null);
+  assert.deepEqual(cleanChoice({ id: 'random', from: ['voice12345', 'voice12345', '../x', 7] }).from, ['voice12345']);
+  assert.equal('from' in cleanChoice({ id: 'random', from: [] }), false);
   assert.deepEqual(cleanChoice({ id: 'voice12345', delivery: 'constructor', pace: 9 }), { id: 'voice12345', delivery: 'plain', pace: 'normal' });
 });

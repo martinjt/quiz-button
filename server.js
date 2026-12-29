@@ -236,7 +236,11 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
         const ids = (await voice.voices()).map((v) => v.id);
         if (!ids.length) throw new Error('There are no voices in the ElevenLabs account.');
         if (choosing.get(quiz) !== choice) return; // something else was picked meanwhile
-        quiz.shuffleVoices(ids);
+        const allowed = ids.filter((id) => choice.from?.includes(id));
+        quiz.setVoicePool(allowed.length ? allowed : ids, (text, id) => {
+          const clip = voice.status(text, { ...choice, id });
+          return Boolean(clip.id || clip.making);
+        });
       } catch (error) {
         if (choosing.get(quiz) !== choice) return;
         problem = error.message;

@@ -38,8 +38,8 @@ export class Quiz {
     this.winner = null; // { id, name, colour, ms, buzzer }
     this.buzzes = [];
     this.voice = null; // { id, delivery, pace } when questions are read out
-    // For a different voice each time: the voices in a random order, and the words
-    // given to each in turn. Kept so the same words always get the same voice.
+    // For a random voice each time: the voices to pick from, and [words, voice] for
+    // each pick. Kept so the same words always get the same voice.
     this.voicePool = [];
     this.voiceCast = [];
     this.theme = 'classic'; // how the TV looks, one of THEMES
@@ -53,25 +53,29 @@ export class Quiz {
 
   // ---- voices ----
 
-  // Keeps the voices already dealt out, as their audio is paid for, unless one has gone.
-  shuffleVoices(ids) {
-    if (this.voicePool.length && this.voicePool.every((id) => ids.includes(id))) return;
-    this.voicePool = [...ids];
-    for (let i = ids.length - 1; i > 0; i -= 1) {
-      const j = randomInt(i + 1);
-      [this.voicePool[i], this.voicePool[j]] = [this.voicePool[j], this.voicePool[i]];
-    }
-    this.voiceCast = [];
+  // Changes which voices to pick from. Picks that `keep` wants (their audio is
+  // paid for) stay if their voice is still allowed. The rest are picked again.
+  setVoicePool(ids, keep) {
+    if (ids.length === this.voicePool.length && ids.every((id) => this.voicePool.includes(id))) return;
+    this.voicePool = ids;
+    this.voiceCast = this.voiceCast.filter(([text, id]) => ids.includes(id) && keep(text, id));
   }
 
-  // Every voice gets a turn before any is heard again.
+  // A random pick from the voices used least, so they all get a turn, and never
+  // the same one twice running unless it is the only one.
   voiceFor(text) {
-    let turn = this.voiceCast.indexOf(text);
-    if (turn < 0) {
-      turn = this.voiceCast.length;
-      if (turn < MAX_CAST) this.voiceCast.push(text);
-    }
-    return this.voicePool[turn % this.voicePool.length];
+    const known = this.voiceCast.find(([words]) => words === text);
+    if (known) return known[1];
+    const uses = new Map(this.voicePool.map((id) => [id, 0]));
+    for (const [, id] of this.voiceCast) uses.set(id, uses.get(id) + 1);
+    const last = this.voiceCast.at(-1)?.[1];
+    const others = this.voicePool.filter((id) => id !== last || this.voicePool.length === 1);
+    const least = Math.min(...others.map((id) => uses.get(id)));
+    const spare = others.filter((id) => uses.get(id) === least);
+    const picked = spare[randomInt(spare.length)];
+    if (this.voiceCast.length >= MAX_CAST) this.voiceCast.shift();
+    this.voiceCast.push([text, picked]);
+    return picked;
   }
 
   // ---- players ----

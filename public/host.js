@@ -210,6 +210,14 @@ function fill(select, options, first = []) {
   select.replaceChildren(...first, ...options.map((o) => h('option', { value: o.id }, o.label)));
 }
 
+const ticks = () => [...$('voice-list').querySelectorAll('input')];
+function noteTicks() {
+  const ticked = ticks().filter((box) => box.checked).length;
+  $('voice-from-note').textContent = !ticked ? 'Using all of them. Tick some to use only those.'
+    : ticked === 1 ? 'Only one is ticked, so it reads every question.'
+    : `Using the ${ticked} you have ticked.`;
+}
+
 function warnVoice() {
   const text = voice.error
     || (!voice.choice ? ''
@@ -230,7 +238,12 @@ function renderVoice(next) {
     socket.send({ type: 'voices' });
   }
   $('voice-style').hidden = $('sample').hidden = !voice.choice;
+  $('voice-from').hidden = !voicesReady || voice.choice?.id !== 'random';
   if (voicesReady) {
+    if (!$('voice-list').contains(document.activeElement)) {
+      for (const box of ticks()) box.checked = Boolean(voice.choice?.from?.includes(box.value));
+    }
+    noteTicks();
     const { id = '', delivery = 'quizmaster', pace = 'normal' } = voice.choice ?? {};
     [id, delivery, pace].forEach((value, i) => { if (document.activeElement !== picks[i]) picks[i].value = value; });
   }
@@ -261,8 +274,10 @@ function onMessage(msg) {
   if (chosen && chosen !== 'random' && !list.some((v) => v.id === chosen)) list.unshift({ id: chosen, label: 'Current voice' });
   fill($('voice'), list, [
     h('option', { value: '' }, 'Off'),
-    h('option', { value: 'random' }, 'Random: a different voice each question'),
+    h('option', { value: 'random' }, 'Random for each question'),
   ]);
+  $('voice-list').replaceChildren(...msg.voices.map((v) => h('label', {},
+    h('input', { type: 'checkbox', value: v.id, onchange: sendVoice }), list.find((o) => o.id === v.id).label)));
   fill($('delivery'), msg.deliveries);
   fill($('pace'), msg.paces);
   $('voice').disabled = false;
@@ -270,12 +285,13 @@ function onMessage(msg) {
   renderVoice(voice);
 }
 
-for (const select of picks) {
-  select.addEventListener('change', () => {
-    const [id, delivery, pace] = picks.map((p) => p.value);
-    socket.send({ type: 'voice', choice: id ? { id, delivery, pace } : null });
-  });
+function sendVoice() {
+  const [id, delivery, pace] = picks.map((p) => p.value);
+  const from = ticks().filter((box) => box.checked).map((box) => box.value);
+  noteTicks();
+  socket.send({ type: 'voice', choice: id ? { id, delivery, pace, from } : null });
 }
+for (const select of picks) select.addEventListener('change', sendVoice);
 $('sample').addEventListener('click', () => {
   $('sample').disabled = socket.send({ type: 'sample' });
 });

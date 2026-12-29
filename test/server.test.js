@@ -379,7 +379,7 @@ test('random gives each question its own voice, and keeps it', async () => {
     await host.until(allMade);
     const voices = Object.fromEntries(spoken.map(([id, text]) => [text, id]));
     assert.equal(new Set([voices['1?'], voices['2?'], voices['3?']]).size, 3);
-    assert.equal(voices['4?'], voices['1?']); // round again
+    assert.notEqual(voices['4?'], voices['3?']); // never twice running
     assert.equal(spoken.length, 4);
 
     // Turning it off and on again, or restarting, deals the same voices.
@@ -393,6 +393,16 @@ test('random gives each question its own voice, and keeps it', async () => {
     host = client({ role: 'host', code, key: hostKey });
     await host.until(allMade);
     assert.equal(spoken.length, 4);
+
+    // Narrowing the list only replaces voices that are no longer allowed.
+    const from = [voices['1?'], voices['2?']];
+    host.send({ type: 'voice', choice: { id: 'random', from: [...from, 'voiceGONE', '../x'] } });
+    await host.until((s) => s.voice?.choice?.from);
+    host.send({ type: 'makeAllAudio' });
+    await host.until(allMade);
+    const remade = spoken.slice(4);
+    assert.ok(remade.some(([, text]) => text === '3?'));
+    assert.ok(remade.every(([id, text]) => from.includes(id) && !from.includes(voices[text])));
     host.close();
   } finally {
     eleven.close();

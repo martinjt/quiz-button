@@ -347,6 +347,11 @@ input::placeholder { color: #686c8a; }
 #share-panel label { margin-top: 1.25rem; }
 #theme + .hint { margin-top: 1rem; }
 #voice-controls label { margin-top: .9rem; }
+#voice-from { border: 0; margin: .9rem 0 0; padding: 0; min-width: 0; }
+#voice-from legend { padding: 0; font-weight: 600; }
+.ticks { margin-top: .5rem; max-height: 15rem; overflow-y: auto; background: #eceef8; border-radius: 12px; padding: .25rem .8rem; }
+#voice-controls .ticks label { display: flex; align-items: center; gap: .7rem; min-height: 44px; margin: 0; cursor: pointer; }
+.ticks input { flex: none; width: 1.25rem; height: 1.25rem; min-height: 0; margin: 0; accent-color: var(--ink); }
 select { width: 100%; min-height: 48px; font: inherit; font-weight: 600; color: var(--ink); background-color: #eceef8; border: 0; border-radius: 12px; padding: 0 .8rem; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
 #sample { margin-top: 1rem; }

@@ -9,6 +9,7 @@ const MAX_CLIPS = 1000; // five full quizzes, roughly 130 MB of short questions
 const VOICES_TTL_MS = 10 * 60 * 1000;
 const RETRY_AFTER_MS = 30 * 1000;
 const BUSY_RETRIES = 4;
+const MAX_VOICES = 500;
 
 // How a question can be delivered. Eleven v3 and v4 take directions as [tags].
 export const DELIVERIES = {
@@ -34,14 +35,18 @@ export const PACES = {
 // Stands in for a voice id to give every question a different voice. Too short
 // to be a real one.
 export const RANDOM = 'random';
+const isVoiceId = (id) => typeof id === 'string' && /^\w{8,64}$/.test(id);
 
 // Returns a clean voice choice, or null for "do not read questions out".
 export function cleanChoice(choice) {
-  if (!choice || typeof choice.id !== 'string' || (choice.id !== RANDOM && !/^\w{8,64}$/.test(choice.id))) return null;
+  if (!choice || typeof choice.id !== 'string' || (choice.id !== RANDOM && !isVoiceId(choice.id))) return null;
+  // The voices random may pick from. Left out when it can be any of them.
+  const from = Array.isArray(choice.from) ? [...new Set(choice.from.slice(0, MAX_VOICES).filter(isVoiceId))] : [];
   return {
     id: choice.id,
     delivery: Object.hasOwn(DELIVERIES, choice.delivery) ? choice.delivery : 'plain',
     pace: Object.hasOwn(PACES, choice.pace) ? choice.pace : 'normal',
+    ...(from.length && { from }),
   };
 }
 
@@ -90,7 +95,7 @@ export function createVoice({
         found.push({ id: v.voice_id, name: v.name, about });
       }
       token = page.has_more ? page.next_page_token : undefined;
-    } while (token && found.length < 500);
+    } while (token && found.length < MAX_VOICES);
     return found;
   }
 
