@@ -1,8 +1,10 @@
 // Reads questions out using ElevenLabs. The API key stays on the server: screens
 // only ever get the finished audio.
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 
-const MAX_CLIPS = 300; // roughly 40 MB of short questions
+const MAX_CLIPS = 1000; // five full quizzes, roughly 130 MB of short questions
 const VOICES_TTL_MS = 10 * 60 * 1000;
 const RETRY_AFTER_MS = 30 * 1000;
 
@@ -34,9 +36,9 @@ export function cleanChoice(choice) {
 }
 
 export function createVoice({
-  apiKey, model = 'eleven_v4', dailyCharacters = 20_000, baseUrl = 'https://api.elevenlabs.io',
+  apiKey, model = 'eleven_v4', dailyCharacters = 20_000, baseUrl = 'https://api.elevenlabs.io', dir,
 }) {
-  const clips = new Map(); // id -> { promise, bytes, failedAt }, oldest first
+  const clips = new Map(); // key -> { id, bytes, pending, error, failedAt }, oldest first
   let voiceList;
   let today;
   let used = 0;
@@ -100,26 +102,99 @@ export function createVoice({
     return Buffer.from(await res.arrayBuffer());
   }
 
-  // Resolves with the id of a clip. The same words in the same voice are only
-  // ever paid for once, however often they are replayed.
-  async function speak(question, choice, { retry = false } = {}) {
-    const text = `${DELIVERIES[choice.delivery].tag} ${question}`.trim();
-    const id = createHash('sha256').update(JSON.stringify([text, choice.id, choice.pace, model])).digest('base64url').slice(0, 32);
-    let clip = clips.get(id);
-    if (clip?.failedAt && (retry || Date.now() - clip.failedAt > RETRY_AFTER_MS)) clip = undefined;
-    clips.delete(id);
-    if (!clip) {
-      clip = {};
-      clip.promise = generate(text, choice).then(
-        (bytes) => { clip.bytes = bytes; },
-        (error) => { clip.failedAt = Date.now(); throw error; },
-      );
+  const textFor = (question, choice) => `${DELIVERIES[choice.delivery].tag} ${question}`.trim();
+  const keyFor = (text, choice) =>
+    createHash('sha256').update(JSON.stringify([text, choice.id, choice.pace, model])).digest('base64url').slice(0, 32);
+
+  // ---- the clips, each with its own file if there is somewhere to keep them ----
+
+  const clipFile = (id) => path.join(dir, `${id}.mp3`);
+  function loadClips() {
+    mkdirSync(dir, { recursive: true });
+    const found = readdirSync(dir)
+      .map((name) => ({ name, at: statSync(path.join(dir, name)).mtimeMs }))
+      .sort((a, b) => a.at - b.at);
+    for (const { name } of found) {
+      const id = /^([\w-]{41})\.mp3$/.exec(name)?.[1];
+      if (!id) { rmSync(path.join(dir, name), { force: true }); continue; } // half written
+      const key = id.slice(0, 32);
+      forget(clips.get(key));
+      clips.delete(key);
+      clips.set(key, { id });
     }
-    clips.set(id, clip); // most recently used goes last
-    while (clips.size > MAX_CLIPS) clips.delete(clips.keys().next().value);
-    await clip.promise;
-    return id;
+  }
+  function forget(clip) {
+    if (!clip?.id || !dir) return;
+    try {
+      rmSync(clipFile(clip.id), { force: true });
+    } catch (error) {
+      console.error('Could not delete a clip:', error.message);
+    }
+  }
+  function keep(clip, key, bytes) {
+    // Every take has its own id, because browsers never ask for the same one twice.
+    const id = `${key}_${randomBytes(6).toString('base64url')}`;
+    let unsaved = bytes;
+    if (dir) {
+      try {
+        writeFileSync(`${clipFile(id)}.tmp`, bytes);
+        renameSync(`${clipFile(id)}.tmp`, clipFile(id));
+        unsaved = undefined;
+      } catch (error) {
+        console.error('Could not save a clip:', error.message);
+      }
+    }
+    forget(clip);
+    clip.id = id;
+    clip.bytes = unsaved;
+  }
+  if (dir) loadClips();
+
+  // Resolves with the id of a clip. The same words in the same voice are only
+  // paid for once, however often they are replayed, unless `fresh` asks for a
+  // new take. The old take stays until the new one is ready.
+  async function speak(question, choice, { retry = false, fresh = false } = {}) {
+    const text = textFor(question, choice);
+    const key = keyFor(text, choice);
+    const clip = clips.get(key) ?? {};
+    clips.delete(key);
+    clips.set(key, clip); // most recently used goes last
+    for (const [old, { pending }] of clips) {
+      if (clips.size <= MAX_CLIPS) break;
+      if (pending || old === key) continue;
+      forget(clips.get(old));
+      clips.delete(old);
+    }
+    if (clip.id && !fresh) return clip.id;
+    if (!clip.pending) {
+      if (clip.error && !fresh && !retry && Date.now() - clip.failedAt <= RETRY_AFTER_MS) throw clip.error;
+      clip.error = undefined;
+      clip.pending = generate(text, choice)
+        .then((bytes) => keep(clip, key, bytes))
+        .catch((error) => { clip.error = error; clip.failedAt = Date.now(); throw error; })
+        .finally(() => { clip.pending = undefined; });
+    }
+    await clip.pending;
+    return clip.id;
   }
 
-  return { voices, speak, clip: (id) => clips.get(id)?.bytes };
+  // What there is to hear for a question, without making anything.
+  function status(question, choice) {
+    const { id, pending, error } = clips.get(keyFor(textFor(question, choice), choice)) ?? {};
+    return { id, making: Boolean(pending), error: error?.message };
+  }
+
+  function clip(id) {
+    const found = clips.get(id?.slice(0, 32));
+    if (!id || found?.id !== id) return undefined;
+    if (found.bytes || !dir) return found.bytes;
+    try {
+      return readFileSync(clipFile(id));
+    } catch {
+      clips.delete(id.slice(0, 32)); // the file has gone, so it can be made again
+      return undefined;
+    }
+  }
+
+  return { voices, speak, status, clip };
 }

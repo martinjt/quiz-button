@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { after, before, beforeEach, test } from 'node:test';
 import { cleanChoice, createVoice } from '../voice.js';
 
@@ -52,6 +55,41 @@ test('reports failures without hammering, and a replay tries again', async () =>
   assert.equal(requests.length, 1);
   reply = () => [200, 'mp3'];
   assert.ok(await voice.speak('Why?', choice, { retry: true }));
+});
+
+test('a new take replaces the old one only once it is ready', async () => {
+  const voice = make();
+  const first = await voice.speak('Why?', choice);
+  reply = () => [500, {}];
+  await assert.rejects(voice.speak('Why?', choice, { fresh: true }), /500/);
+  assert.equal(await voice.speak('Why?', choice), first);
+  assert.equal(voice.status('Why?', choice).id, first);
+  assert.match(voice.status('Why?', choice).error, /500/);
+  reply = () => [200, 'new'];
+  const making = voice.speak('Why?', choice, { fresh: true });
+  assert.deepEqual(voice.status('Why?', choice), { id: first, making: true, error: undefined });
+  const second = await making;
+  assert.notEqual(second, first);
+  assert.equal(String(voice.clip(second)), 'new');
+  assert.equal(voice.clip(first), undefined);
+  assert.deepEqual(voice.status('Why?', { ...choice, pace: 'fast' }), { id: undefined, making: false, error: undefined });
+});
+
+test('keeps clips on disk across a restart', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'clips-'));
+  try {
+    const old = make({ dir });
+    await old.speak('Why?', choice);
+    const id = await old.speak('Why?', choice, { fresh: true });
+    writeFileSync(path.join(dir, 'half.mp3.tmp'), 'x');
+    const voice = make({ dir });
+    assert.deepEqual(readdirSync(dir), [`${id}.mp3`]);
+    assert.equal(await voice.speak('Why?', choice), id);
+    assert.equal(String(voice.clip(id)), 'mp3');
+    assert.equal(requests.length, 2);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
 });
 
 test('lists every page of voices', async () => {
