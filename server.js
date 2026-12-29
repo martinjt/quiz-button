@@ -8,6 +8,7 @@ import { SpanStatusCode, trace } from '@opentelemetry/api';
 import { WebSocketServer } from 'ws';
 import { AVATARS } from './public/avatars.js';
 import { BUZZERS } from './public/buzzers.js';
+import { createMcp } from './mcp.js';
 import { Quiz, cleanText } from './quiz.js';
 import { DELIVERIES, PACES, cleanChoice, createVoice } from './voice.js';
 
@@ -387,6 +388,30 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
     }
   }
 
+  // Undefined if there are already too many.
+  function createQuiz(title) {
+    sweep();
+    if (quizzes.size >= MAX_QUIZZES) return undefined;
+    const quiz = new Quiz({
+      code: newCode(),
+      hostKey: randomBytes(18).toString('base64url'),
+      title: cleanText(title, 60) || 'Quiz night',
+    });
+    quizzes.set(quiz.code, quiz);
+    saveSoon();
+    return quiz;
+  }
+
+  const mcp = createMcp({
+    version,
+    publicUrl,
+    quizzes,
+    createQuiz,
+    sameKey,
+    edited: (quiz) => { changed(quiz); prepareNext(quiz); },
+    expiresAt: (quiz) => quiz.updatedAt + QUIZ_TTL_MS,
+  });
+
   const json = (res, status, body, headers = {}) => {
     res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers });
     res.end(JSON.stringify(body));
@@ -430,15 +455,8 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
     }
 
     if (pathname === '/api/quizzes') {
-      sweep();
-      if (quizzes.size >= MAX_QUIZZES) return json(res, 503, { error: 'Too many quizzes are running. Try again later.' });
-      const quiz = new Quiz({
-        code: newCode(),
-        hostKey: randomBytes(18).toString('base64url'),
-        title: cleanText(body.title, 60) || 'Quiz night',
-      });
-      quizzes.set(quiz.code, quiz);
-      saveSoon();
+      const quiz = createQuiz(body.title);
+      if (!quiz) return json(res, 503, { error: 'Too many quizzes are running. Try again later.' });
       return json(res, 201, { code: quiz.code, hostKey: quiz.hostKey });
     }
 
@@ -486,7 +504,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
       .replace(/^(\/api\/quizzes|\/host|\/tv|)\/[A-Za-z]{4}(?=\/|$)/, '$1/:code')
       .replace(/^\/(photos|audio)\/.*/, '/$1/:id');
     if (code) span.setAttribute('quiz.code', code.toUpperCase());
-    if (!route.startsWith('/api/') && !route.includes('/:') && route !== '/' && route !== '/config.json' && !assets.has(route)) return;
+    if (!route.startsWith('/api/') && !route.includes('/:') && route !== '/' && route !== '/config.json' && route !== '/mcp' && !assets.has(route)) return;
     span.setAttribute('http.route', route);
     span.updateName(`${req.method} ${route}`);
   }
@@ -502,6 +520,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
     nameSpan(req, pathname);
     if (pathname === '/healthz') return json(res, 200, { ok: true });
     if (pathname === '/config.json') return json(res, 200, { publicUrl });
+    if (pathname === '/mcp') return mcp.handle(req, res);
     if (pathname.startsWith('/api/')) {
       return handleApi(req, res, pathname).catch((error) => {
         console.error(error);
@@ -659,6 +678,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
     for (const timer of audioTimers.values()) clearTimeout(timer);
     for (const job of audioJobs.values()) job.stopping = true;
     save();
+    mcp.close();
     for (const ws of wss.clients) ws.close(1001);
     // Do not let one stalled client hold up a redeploy.
     setTimeout(() => {
