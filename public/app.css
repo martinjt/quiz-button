@@ -134,12 +134,14 @@ input::placeholder { color: #686c8a; }
 .play-main {
   height: 100svh;
   display: grid;
-  grid-template: auto auto auto 1fr / minmax(0, 1fr);
+  /* A long question scrolls before it squeezes the button below a third of the screen. */
+  grid-template: auto minmax(0, auto) auto minmax(36svh, 1fr) / minmax(0, 1fr);
   padding: max(1rem, env(safe-area-inset-top)) 1.25rem max(1.25rem, env(safe-area-inset-bottom));
   user-select: none;
   -webkit-user-select: none;
   text-align: center;
 }
+.play-main:has(.play-answer) { grid-template-rows: auto minmax(0, auto) auto minmax(20svh, 1fr); }
 .play-main header { min-width: 0; display: flex; align-items: center; gap: .75rem; font-weight: 700; }
 .me-photo { --avatar: 3rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; flex: none; display: flex; align-items: center; gap: .5rem; border-radius: 99em; font-weight: 700; }
 .photo-change { font-size: .9375rem; text-decoration: underline; text-underline-offset: .2em; }
@@ -161,9 +163,17 @@ input::placeholder { color: #686c8a; }
 #rename h2 { font-size: 1.6rem; margin-bottom: 1rem; }
 #rename .row { margin-top: 1rem; }
 #rename .row .btn { flex: 1; }
-.play-status { padding-top: clamp(1rem, 5svh, 3rem); min-height: 9.5rem; }
+.play-status { padding: clamp(1rem, 5svh, 3rem) 0 .75rem; min-height: 9.5rem; }
+.play-status:has(.play-question, .play-answer) { padding-top: 1rem; min-height: 0; display: flex; flex-direction: column; }
 #headline { font-size: clamp(2rem, 10vw, 3.4rem); line-height: 1.05; font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; }
 #detail { margin-top: .5rem; font-size: 1.125rem; text-wrap: balance; }
+#question { min-height: 0; overflow-y: auto; margin-top: .75rem; }
+#question:empty { display: none; }
+.play-question { font-size: 1.5rem; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; text-wrap: balance; }
+.play-question.long { font-size: 1.125rem; }
+.play-answer { margin-bottom: .75rem; padding: .6rem .9rem; border-radius: 12px; background: #fff; color: var(--ink); font-size: 1.5rem; line-height: 1.2; font-weight: 800; overflow-wrap: anywhere; }
+.play-answer.long { font-size: 1.125rem; }
+.play-answer small { display: block; font-size: .9375rem; font-weight: 600; }
 
 .my-buzzer { justify-self: center; max-width: 100%; }
 .picker {
@@ -209,8 +219,9 @@ input::placeholder { color: #686c8a; }
 .picker > footer .row { flex-wrap: nowrap; }
 #picker-use { flex: 1; }
 
+.buzzer-space { container-type: size; display: grid; }
 .buzzer {
-  --size: min(82vw, 54svh, 30rem);
+  --size: min(82vw, 54svh, 30rem, 86cqh);
   --lift: calc(var(--size) * .075);
   place-self: center;
   width: var(--size);
@@ -241,11 +252,12 @@ input::placeholder { color: #686c8a; }
 [data-look=out] .buzzer { opacity: .45; }
 
 @media (orientation: landscape) and (max-height: 30rem) {
-  .play-main { grid-template: auto 1fr auto / 1fr 1fr; }
+  .play-main, .play-main:has(.play-answer) { grid-template: auto minmax(0, 1fr) auto / 1fr 1fr; }
   .my-buzzer { grid-area: 3 / 1; }
   .play-main header { grid-column: 1 / -1; }
-  .play-status { align-self: center; padding: 0 1rem 0 0; min-height: 0; }
-  .buzzer { --size: min(44vw, 72svh); grid-area: 2 / 2 / 4 / 3; }
+  .play-status, .play-status:has(.play-question, .play-answer) { align-self: center; max-height: 100%; padding: 0 1rem 0 0; min-height: 0; }
+  .buzzer-space { grid-area: 2 / 2 / 4 / 3; }
+  .buzzer { --size: min(44vw, 72svh, 86cqh); }
   #headline { font-size: clamp(1.6rem, 5vw, 2.6rem); }
 }
 
@@ -401,10 +413,10 @@ select { width: 100%; min-height: 48px; font: inherit; font-weight: 600; color: 
 /* Behind the text, so names and answers stay readable. */
 #celebrate { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }
 /* A halo of background colour, as some pieces are as white as the text. */
-.tv[data-phase=result] #screen *, .tv[data-phase=finished] #screen *, .play-status * {
+.tv[data-phase=result] #screen *, .tv[data-phase=finished] #screen *, .play-status *, .play-main header * {
   text-shadow: 0 0 .08em var(--bg), 0 0 .16em var(--bg), 0 0 .3em var(--bg), 0 0 .3em var(--bg), 0 0 .5em var(--bg);
 }
-.tv #screen .avatar { text-shadow: none; }
+.tv #screen .avatar, .play-main header .avatar, .play-status .play-answer, .play-status .play-answer * { text-shadow: none; }
 #change-buzzer { background: var(--bg); }
 
 /* ---- TV themes ----

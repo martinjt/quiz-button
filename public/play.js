@@ -186,6 +186,20 @@ function look() {
   return ['wait', 'You’re in', asked ? 'Next question coming up.' : 'The button goes live when the quiz master starts a question.'];
 }
 
+// The question while it is being played. Once it ends the answer joins it, on
+// top so that a long question cannot push it out of sight.
+function questionCard() {
+  const { phase, question, answer } = state;
+  const showing = ['open', 'locked', 'result'].includes(phase);
+  region($('question'), [showing, question, answer], () => {
+    $('question').scrollTop = 0;
+    return showing ? [
+      answer && h('p', { class: `play-answer${answer.length > 60 ? ' long' : ''}` }, h('small', {}, 'Answer'), answer),
+      question && h('p', { class: `play-question${question.length > 80 ? ' long' : ''}` }, question),
+    ] : [];
+  });
+}
+
 function render() {
   $('game').hidden = !state.me;
   $('join').hidden = !!state.me;
@@ -202,6 +216,7 @@ function render() {
   document.body.dataset.look = name;
   $('headline').textContent = headline;
   $('detail').textContent = detail;
+  questionCard();
   $('me').textContent = state.me.name;
   $('me').setAttribute('aria-label', `${state.me.name}, change your name`);
   $('me').disabled = state.phase === 'open';

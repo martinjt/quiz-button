@@ -233,12 +233,17 @@ export class Quiz {
       asked: this.asked,
       winner: this.winner && { ...this.winner, ...pictureOf(this.winner.id) },
     };
+    const question = this.current?.text ?? '';
+    // Only the quiz master sees the answer before the question ends.
+    const answer = role === 'host' || this.phase === 'result' ? (this.current?.answer ?? '') : '';
     if (role === 'player') {
       const me = this.players.find((p) => p.id === playerId);
       if (!me) return { ...base, me: null };
       const rank = this.players.filter((p) => p.score > me.score).length + 1;
       return {
         ...base,
+        question,
+        answer,
         me: { name: me.name, colour: me.colour, photo: me.photo, avatar: me.avatar, buzzer: me.buzzer, score: me.score, rank, won: this.winner?.id === me.id },
         taken: Object.fromEntries(this.players.filter((p) => p !== me && p.buzzer).map((p) => [p.buzzer, p.name])),
         canBuzz: this.canBuzz(me.id),
@@ -250,11 +255,8 @@ export class Quiz {
         id, name, colour, score, photo, avatar, buzzer, connected: isConnected(id), lockedOut: this.lockedOut.includes(id),
       }))
       .sort((a, b) => b.score - a.score);
-    const view = { ...base, players, question: this.current?.text ?? '' };
-    if (role === 'host') {
-      return { ...view, answer: this.current?.answer ?? '', questions: this.questions };
-    }
-    return { ...view, answer: this.phase === 'result' ? (this.current?.answer ?? '') : '' };
+    const view = { ...base, players, question, answer };
+    return role === 'host' ? { ...view, questions: this.questions } : view;
   }
 
   // ---- persistence ----

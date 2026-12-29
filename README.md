@@ -91,7 +91,7 @@ Which planet is the largest? | Jupiter
 What year did the first Chromecast go on sale? | 2013
 ```
 
-The answer is optional and stays hidden from players until the question ends. CSV files use the first column for the question and the second for the answer. You can also skip the list and read your own out loud.
+The question shows on the TV and on players' phones while it is being played. The answer is optional, and joins it on both once the question ends. CSV files use the first column for the question and the second for the answer. You can also skip the list and read your own out loud.
 
 ## Buzzer noises
 
