@@ -1,4 +1,5 @@
 import { $, avatar, codeFromPath, connect, h, joinUrl, keepAwake, plural, qr, region, seconds, withoutScheme } from '/common.js';
+import { decor } from '/decor.js';
 
 const code = codeFromPath();
 const url = await joinUrl(code);
@@ -117,7 +118,8 @@ function crowd(players) {
 function shownData(s) {
   if (s.phase === 'open') return [s.phase, s.round, s.question];
   if (s.phase === 'locked') return [s.phase, s.round, s.winner, s.question];
-  return s;
+  const { theme, ...rest } = s; // changing the theme only changes colours and decorations
+  return rest;
 }
 
 function screen(s) {
@@ -166,7 +168,9 @@ const socket = connect(hello, {
     if (last && (last.phase !== s.phase || last.asked !== s.asked)) hush();
     const look = s.phase === 'result' && !s.winner ? 'nobody' : s.phase;
     document.body.dataset.phase = look;
+    document.body.dataset.theme = s.theme;
     document.title = s.title;
+    region($('decor'), s.theme, () => decor(s.theme));
     region($('screen'), shownData(s), () => screen(s));
     const everyone = s.phase === 'open' ? [...s.players].sort((a, b) => a.name.localeCompare(b.name)) : [];
     const size = crowdSize(everyone.length);

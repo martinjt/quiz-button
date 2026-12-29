@@ -129,6 +129,24 @@ test('a full question list loads in one go and runs in order', async () => {
   host.close();
 });
 
+test('the quiz master picks the TV theme, and it survives a restart', async () => {
+  const { code, hostKey } = await (await post('/api/quizzes', {})).json();
+  const host = client({ role: 'host', code, key: hostKey });
+  let tv = client({ role: 'tv', code });
+  assert.equal((await tv.until((s) => s.phase)).theme, 'classic');
+  host.send({ type: 'theme', theme: 'christmas' });
+  await tv.until((s) => s.theme === 'christmas');
+  for (const theme of ['nope', 'toString', ['halloween'], null]) host.send({ type: 'theme', theme });
+  host.send({ type: 'addQuestion', text: 'sent after the bad themes' });
+  assert.equal((await host.until((s) => s.questions?.length)).theme, 'christmas');
+
+  await app.close();
+  await listen();
+  tv = client({ role: 'tv', code });
+  assert.equal((await tv.until((s) => s.phase)).theme, 'christmas');
+  tv.close();
+});
+
 test('the host link is needed to run the quiz', async () => {
   const { code } = await (await post('/api/quizzes', {})).json();
   for (const key of [undefined, '', 'x'.repeat(24), 'é'.repeat(24)]) {
@@ -147,7 +165,7 @@ test('a visitor without a cookie is asked to join', async () => {
 
 test('pages, bad input and unknown quizzes', async () => {
   const status = async (url, options) => (await fetch(`http://${base}${url}`, options)).status;
-  for (const url of ['/', '/BCDF', '/tv/BCDF', '/host/BCDF', '/font.woff2', '/qrcode.js', '/healthz']) assert.equal(await status(url), 200);
+  for (const url of ['/', '/BCDF', '/tv/BCDF', '/host/BCDF', '/font.woff2', '/qrcode.js', '/healthz', '/themes.js', '/decor.js']) assert.equal(await status(url), 200);
   assert.equal(await status('/server.js'), 404);
   assert.equal(await status('/api/quizzes', { method: 'POST', body: '{}' }), 415);
   assert.equal((await post('/api/quizzes', null)).status, 400);

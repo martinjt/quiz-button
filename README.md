@@ -34,6 +34,12 @@ The background colour tells the room what is happening.
   </tr>
 </table>
 
+#### Themes
+
+Under **TV and invites**, choose a **TV theme**: Classic, Christmas, New Year, Valentine's Day, Easter, Halloween or Birthday. It changes the colours and decorations on every open TV view straight away, even mid-question. Decorations hold still on devices set to reduce motion.
+
+![A question on the TV in the Christmas theme, with fairy lights and falling snow](docs/screenshots/tv-christmas.png)
+
 ### On players' phones
 
 <table>

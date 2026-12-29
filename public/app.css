@@ -236,6 +236,8 @@ input::placeholder { color: #686c8a; }
 .share { display: grid; grid-template-columns: 9rem 1fr; gap: 1rem; align-items: center; }
 .share .qr { background: #fff; border-radius: 0; margin: -.6rem; }
 .join-url { font-weight: 800; font-size: 1.2rem; overflow-wrap: anywhere; }
+#share-panel label { margin-top: 1.25rem; }
+#theme + .hint { margin-top: 1rem; }
 #voice-controls label { margin-top: .9rem; }
 select { width: 100%; min-height: 48px; font: inherit; font-weight: 600; color: var(--ink); background-color: #eceef8; border: 0; border-radius: 12px; padding: 0 .8rem; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
@@ -254,9 +256,9 @@ select { width: 100%; min-height: 48px; font: inherit; font-weight: 600; color: 
 
 .tv { --u: min(1vh, .5625vw); height: 100vh; overflow: hidden; font-size: 2.6vh; }
 .tv #screen { height: 100vh; padding: 6vh 5vw; }
-.tv[data-phase=open] { --bg: var(--yellow); --fg: var(--ink); }
-.tv[data-phase=locked] { --bg: var(--red); }
-.tv[data-phase=result] { --bg: var(--green); }
+.tv[data-phase=open] { --bg: var(--open, var(--yellow)); --fg: var(--ink); }
+.tv[data-phase=locked] { --bg: var(--locked, var(--red)); }
+.tv[data-phase=result] { --bg: var(--correct, var(--green)); }
 .tv .name, .tv-headline, .tv-question, .big-name { overflow-wrap: anywhere; }
 .tv-lobby { height: 100%; display: grid; grid-template-columns: 1fr auto; gap: 5vw; align-items: center; }
 .tv-lobby h1 { font-size: min(13vh, 7vw); overflow-wrap: anywhere; }
@@ -312,7 +314,42 @@ select { width: 100%; min-height: 48px; font: inherit; font-weight: 600; color: 
 .scores li + li { border-top: 2px solid rgb(255 255 255 / .3); }
 .scores .name { flex: 1; min-width: 0; line-height: 1.1; }
 .scores strong { font-variant-numeric: tabular-nums; }
-#sound { position: fixed; left: 5vw; top: 3vh; font: inherit; font-weight: 700; color: inherit; background: none; border: 2px solid currentColor; border-radius: 1.4vh; padding: .8vh 2vh; cursor: pointer; }
+#sound { position: fixed; left: 5vw; top: 3vh; font: inherit; font-weight: 700; color: inherit; background: var(--bg); border: 2px solid currentColor; border-radius: 1.4vh; padding: .8vh 2vh; cursor: pointer; }
+
+/* ---- TV themes ----
+   The background still says what is happening, so each theme needs four colours
+   that are easy to tell apart. --open sits behind dark text, the rest behind white. */
+
+.tv { --bg: var(--idle, var(--blue)); }
+[data-theme=christmas] { --idle: #0c4a31; --open: #ffd35c; --locked: #c5161d; --correct: #007a4d; }
+[data-theme=christmas][data-phase=nobody] { --bg: #1b2c5e; }
+[data-theme=newyear] { --idle: #17143d; --open: #f6d778; --locked: #b8125f; --correct: #00754a; }
+[data-theme=valentines] { --idle: #6a1048; --open: #ffc4d6; --locked: #cf1230; --correct: #00754a; }
+[data-theme=easter] { --idle: #5a3da6; --open: #ffe769; --locked: #c4301c; --correct: #1b7a35; }
+[data-theme=halloween] { --idle: #4d2885; --open: #ff9d2e; --locked: #b01508; --correct: #2a6e1e; }
+[data-theme=birthday] { --idle: #6420b8; --open: #fff0a3; --locked: #cc1f3d; --correct: #00783f; }
+
+#decor { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+#decor svg { display: block; width: 100%; }
+.garland { position: absolute; inset: 0 0 auto; display: flex; }
+.garland svg { flex: 1; min-width: 0; }
+.garland .bulb { animation: twinkle 3s steps(1) infinite; }
+.garland svg:nth-child(even) .bulb { animation-delay: -1.5s; }
+#decor .ground { position: absolute; bottom: 0; height: 4.5vh; }
+.piece { position: absolute; left: var(--x); top: var(--y); width: var(--size); opacity: .4; animation: var(--time) var(--delay) linear infinite; }
+[data-theme=valentines][data-phase=result] .piece { opacity: .25; }
+[data-theme=valentines][data-phase=result] .piece path { fill: #fff; } /* pink over green turns grey */
+.fall { animation-name: fall; }
+.rise { animation-name: rise; }
+.fly { left: 0; margin-left: var(--x); opacity: .55; animation-name: fly; }
+.fly svg { animation: flap .45s ease-in-out infinite alternate; }
+.burst { margin: calc(var(--size) * -.4); animation-name: burst; animation-duration: calc(var(--time) * .3); animation-timing-function: ease-out; }
+@keyframes fall { from { transform: translateY(calc(-20vh - var(--y))); } to { transform: translate(6vw, calc(105vh - var(--y))) rotate(300deg); } }
+@keyframes rise { from { transform: translateY(calc(105vh - var(--y))); } 50% { transform: translate(3vw, calc(42vh - var(--y))) rotate(8deg); } to { transform: translateY(calc(-20vh - var(--y))); } }
+@keyframes fly { from { transform: translateX(calc(-20vh - var(--x))); } 50% { transform: translate(calc(50vw - var(--x)), 7vh); } to { transform: translateX(calc(105vw - var(--x))); } }
+@keyframes flap { to { transform: scaleY(.55); } }
+@keyframes burst { from { transform: scale(.05); opacity: .8; } 60%, to { transform: scale(1); opacity: 0; } }
+@keyframes twinkle { 50% { opacity: .45; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

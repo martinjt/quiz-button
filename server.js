@@ -33,7 +33,7 @@ function loadAssets() {
     return { body: readFileSync(file), type };
   };
   const assets = new Map();
-  for (const name of ['app.css', 'common.js', 'home.js', 'host.js', 'play.js', 'questions.js', 'tv.js', 'favicon.svg',
+  for (const name of ['app.css', 'common.js', 'home.js', 'host.js', 'play.js', 'questions.js', 'themes.js', 'decor.js', 'tv.js', 'favicon.svg',
     'home.html', 'host.html', 'play.html', 'tv.html']) {
     assets.set(`/${name}`, read(path.join(root, 'public', name)));
   }
@@ -245,6 +245,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs } = {}) {
     switch (msg.type) {
       case 'start': quiz.start(now(), typeof msg.id === 'string' ? msg.id : undefined); break;
       case 'voice': quiz.voice = cleanChoice(msg.choice); voiceErrors.delete(quiz); break;
+      case 'theme': quiz.setTheme(msg.theme); break;
       case 'correct': quiz.markCorrect(); break;
       case 'wrong': quiz.markWrong(now(), isConnected); break;
       case 'close': quiz.close(); break;
