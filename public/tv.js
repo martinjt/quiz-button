@@ -79,8 +79,7 @@ async function say(id) {
 
 // ---- pieces ----
 
-// Sizes a name to fill the width whatever its length.
-const bigName = (text) => h('p', { class: 'big-name', vars: { len: Math.max(5, [...text].length) } }, text);
+const bigName = (text) => h('p', { class: 'big-name' }, text);
 const corner = () => h('aside', { class: 'corner' }, h('div', { class: 'qr' }, qr(url)), h('p', {}, 'Join in', h('strong', {}, code)));
 const questionText = (text) => h('p', { class: `tv-question${text.length > 80 ? ' long' : ''}` }, text);
 // Always bigger than who got the point. Long answers step down to fit the
@@ -125,6 +124,29 @@ function crowd(players) {
   return players.map((p) => h('li', { class: p.lockedOut ? 'sitting-out' : p.connected ? '' : 'away' },
     avatar(p), h('span', { class: 'name' }, p.name)));
 }
+
+// Shrinks the main name (player or quiz title) from its stylesheet size until everything stacked with it
+// fits the height of the screen and no word is wider than its column. Layout
+// sizes are used because they ignore the entrance animation.
+function fitName() {
+  const el = $('screen').querySelector('.big-name, .tv-headline, .tv-lobby h1');
+  if (!el) return;
+  el.style.fontSize = '';
+  const { firstElementChild: first, lastElementChild: end } = el.parentElement;
+  const height = el.closest('.tv-centre, .tv-split, .tv-lobby').clientHeight;
+  const fits = () => el.scrollWidth <= el.clientWidth && end.offsetTop + end.offsetHeight - first.offsetTop <= height;
+  if (fits()) return;
+  let low = 0;
+  let high = parseFloat(getComputedStyle(el).fontSize);
+  while (high - low > 0.5) {
+    const size = (low + high) / 2;
+    el.style.fontSize = `${size}px`;
+    if (fits()) low = size; else high = size;
+  }
+  el.style.fontSize = `${low}px`;
+}
+addEventListener('resize', fitName);
+document.fonts.addEventListener('loadingdone', fitName);
 
 // Only what each screen shows, so someone joining does not replay an animation.
 function shownData(s) {
@@ -181,6 +203,7 @@ const socket = connect(hello, {
     document.body.dataset.phase = look;
     document.title = s.title;
     region($('screen'), shownData(s), () => screen(s));
+    fitName();
     const everyone = s.phase === 'open' ? [...s.players].sort((a, b) => a.name.localeCompare(b.name)) : [];
     const size = crowdSize(everyone.length);
     $('crowd').hidden = !everyone.length;
