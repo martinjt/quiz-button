@@ -147,7 +147,7 @@ test('avatars: only for players, only from the list, and they swap with photos',
 
   await app.close();
   await listen();
-  const ann = client({ role: 'player', code }, await join(code, 'Ada'));
+  const ann = client({ role: 'player', code }, cookie);
   assert.equal((await ann.until((s) => s.me)).me.avatar, 'owl');
   ann.close();
   for (const name of AVATARS) {
