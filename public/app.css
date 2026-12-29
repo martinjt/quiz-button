@@ -134,13 +134,13 @@ input::placeholder { color: #686c8a; }
 .play-main {
   height: 100svh;
   display: grid;
-  grid-template-rows: auto auto auto 1fr;
+  grid-template: auto auto auto 1fr / minmax(0, 1fr);
   padding: max(1rem, env(safe-area-inset-top)) 1.25rem max(1.25rem, env(safe-area-inset-bottom));
   user-select: none;
   -webkit-user-select: none;
   text-align: center;
 }
-.play-main header { display: flex; align-items: center; gap: .75rem; font-weight: 700; }
+.play-main header { min-width: 0; display: flex; align-items: center; gap: .75rem; font-weight: 700; }
 .me-photo { --avatar: 3rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; flex: none; display: flex; align-items: center; gap: .5rem; border-radius: 99em; font-weight: 700; }
 .photo-change { font-size: .9375rem; text-decoration: underline; text-underline-offset: .2em; }
 .me-photo:disabled { cursor: default; }
@@ -153,8 +153,14 @@ input::placeholder { color: #686c8a; }
 #avatars { display: grid; grid-template-columns: repeat(4, 1fr); gap: .75rem; margin-bottom: 1.25rem; }
 #avatars .avatar { width: 100%; height: auto; aspect-ratio: 1; padding: 0; border: 0; cursor: pointer; touch-action: manipulation; }
 #avatars [aria-pressed=true] { box-shadow: 0 0 0 4px var(--yellow); }
-#me { flex: 1; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#me { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: .2em; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#me:disabled { text-decoration: none; cursor: default; }
 #score { flex: none; }
+#rename { width: calc(100% - 2.5rem); max-width: 26rem; margin: 12vh auto auto; padding: 1.5rem; border: 0; border-radius: 20px; background: var(--blue-deep); color: #fff; --fg: #fff; }
+#rename::backdrop { background: rgb(12 16 51 / .6); }
+#rename h2 { font-size: 1.6rem; margin-bottom: 1rem; }
+#rename .row { margin-top: 1rem; }
+#rename .row .btn { flex: 1; }
 .play-status { padding-top: clamp(1rem, 5svh, 3rem); min-height: 9.5rem; }
 #headline { font-size: clamp(2rem, 10vw, 3.4rem); line-height: 1.05; font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; }
 #detail { margin-top: .5rem; font-size: 1.125rem; text-wrap: balance; }

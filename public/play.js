@@ -191,7 +191,8 @@ function render() {
   $('join').hidden = !!state.me;
   $('join-title').textContent = state.title;
   document.title = state.title;
-  // Never let the pictures cover a live buzzer.
+  // Never let the name form or the pictures cover a live buzzer.
+  if (!state.me || state.phase === 'open') $('rename').close();
   if (state.me && state.phase === 'open') $('picture').close();
   if (!state.me) {
     document.body.dataset.look = 'wait';
@@ -202,6 +203,8 @@ function render() {
   $('headline').textContent = headline;
   $('detail').textContent = detail;
   $('me').textContent = state.me.name;
+  $('me').setAttribute('aria-label', `${state.me.name}, change your name`);
+  $('me').disabled = state.phase === 'open';
   region($('me-avatar'), [state.me.name, state.me.colour, state.me.photo, state.me.avatar], () => avatar(state.me));
   $('photo-change').textContent = state.me.photo || state.me.avatar ? 'Change' : 'Add picture';
   $('me-picture').disabled = state.phase === 'open';
@@ -245,7 +248,7 @@ buzzer.addEventListener('pointerdown', buzz);
 buzzer.addEventListener('click', buzz);
 buzzer.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('keydown', (e) => {
-  if (e.target.closest?.('dialog, #change-buzzer:enabled, #me-picture:enabled')) return;
+  if (e.target.closest?.('dialog, #change-buzzer:enabled, #me-picture:enabled, #me:enabled')) return;
   if (e.code === 'Space' && !e.repeat && state?.me) { e.preventDefault(); buzz(); }
 });
 
@@ -261,5 +264,28 @@ $('join').addEventListener('submit', async (e) => {
   socket.reopen(); // reconnect so the socket carries the new cookie
   if (pendingPicture) sendPicture(pendingPicture);
   pendingPicture = undefined;
+});
+
+// ---- changing name ----
+
+$('me').addEventListener('click', () => {
+  $('new-name').value = state.me.name;
+  showError($('rename-form'));
+  $('rename').showModal();
+  $('new-name').select();
+});
+$('rename-cancel').addEventListener('click', () => $('rename').close());
+$('rename-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = $('new-name').value;
+  // The cookie says who we are, so joining again renames us and keeps the score.
+  const { error } = await post(`/api/quizzes/${code}/join`, { name });
+  if (error) {
+    if ($('rename').open) showError(e.target, error);
+    else toast(error); // a question started while it was sending
+    return;
+  }
+  remember(name.trim());
+  $('rename').close();
 });
 keepAwake();
