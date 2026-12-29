@@ -8,6 +8,7 @@ export const MAX_COMPENSATION_MS = 250;
 export const MAX_PLAYERS = 200;
 export const MAX_QUESTIONS = 200; // across all rounds
 export const MAX_ROUNDS = 30;
+const MAX_CAST = 1000; // far more than a quiz can hold, but questions can come and go
 
 const COLOURS = ['#f1f2ff', '#ff8fab', '#5ce1e6', '#b8f35d', '#ffa552', '#c8b6ff', '#7ae7b9', '#ff9b85'];
 
@@ -37,6 +38,10 @@ export class Quiz {
     this.winner = null; // { id, name, colour, ms, buzzer }
     this.buzzes = [];
     this.voice = null; // { id, delivery, pace } when questions are read out
+    // For a different voice each time: the voices in a random order, and the words
+    // given to each in turn. Kept so the same words always get the same voice.
+    this.voicePool = [];
+    this.voiceCast = [];
     this.theme = 'classic'; // how the TV looks, one of THEMES
     this.openedAt = 0;
     this.updatedAt = Date.now();
@@ -44,6 +49,29 @@ export class Quiz {
 
   setTheme(theme) {
     if (typeof theme === 'string' && Object.hasOwn(THEMES, theme)) this.theme = theme;
+  }
+
+  // ---- voices ----
+
+  // Keeps the voices already dealt out, as their audio is paid for, unless one has gone.
+  shuffleVoices(ids) {
+    if (this.voicePool.length && this.voicePool.every((id) => ids.includes(id))) return;
+    this.voicePool = [...ids];
+    for (let i = ids.length - 1; i > 0; i -= 1) {
+      const j = randomInt(i + 1);
+      [this.voicePool[i], this.voicePool[j]] = [this.voicePool[j], this.voicePool[i]];
+    }
+    this.voiceCast = [];
+  }
+
+  // Every voice gets a turn before any is heard again.
+  voiceFor(text) {
+    let turn = this.voiceCast.indexOf(text);
+    if (turn < 0) {
+      turn = this.voiceCast.length;
+      if (turn < MAX_CAST) this.voiceCast.push(text);
+    }
+    return this.voicePool[turn % this.voicePool.length];
   }
 
   // ---- players ----

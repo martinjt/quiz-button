@@ -9,7 +9,7 @@ import { WebSocketServer } from 'ws';
 import { AVATARS } from './public/avatars.js';
 import { BUZZERS } from './public/buzzers.js';
 import { Quiz, cleanText } from './quiz.js';
-import { DELIVERIES, PACES, cleanChoice, createVoice } from './voice.js';
+import { DELIVERIES, PACES, RANDOM, cleanChoice, createVoice } from './voice.js';
 
 const MAX_QUIZZES = 2000;
 const QUIZ_TTL_MS = 48 * 60 * 60 * 1000;
@@ -194,7 +194,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
     return {
       error: voiceErrors.get(quiz) ?? '',
       job: total ? { done, total, stopping } : null,
-      clips: Object.fromEntries(quiz.allQuestions.map((q) => [q.id, voice.status(q.text, quiz.voice)])),
+      clips: Object.fromEntries(quiz.allQuestions.map((q) => [q.id, voice.status(q.text, choiceFor(quiz, q.text))])),
     };
   }
 
@@ -220,11 +220,42 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
 
   // ---- reading questions out ----
 
+  // The voice for some words: the chosen one, or their own if every question differs.
+  function choiceFor(quiz, text) {
+    return quiz.voice.id === RANDOM ? { ...quiz.voice, id: quiz.voiceFor(text) } : quiz.voice;
+  }
+
+  const choosing = new WeakMap(); // quiz -> the latest choice asked for
+  async function chooseVoice(quiz, wanted) {
+    const choice = cleanChoice(wanted);
+    choosing.set(quiz, choice);
+    let problem;
+    if (choice?.id === RANDOM) {
+      if (!voice) return;
+      try {
+        const ids = (await voice.voices()).map((v) => v.id);
+        if (!ids.length) throw new Error('There are no voices in the ElevenLabs account.');
+        if (choosing.get(quiz) !== choice) return; // something else was picked meanwhile
+        quiz.shuffleVoices(ids);
+      } catch (error) {
+        if (choosing.get(quiz) !== choice) return;
+        problem = error.message;
+      }
+    }
+    if (problem) voiceErrors.set(quiz, problem);
+    else {
+      quiz.voice = choice;
+      voiceErrors.delete(quiz);
+    }
+    changed(quiz);
+    if (!problem) prepareNext(quiz);
+  }
+
   async function speak(quiz, text, options) {
     const before = voiceErrors.get(quiz);
     let id;
     try {
-      const making = voice.speak(text, quiz.voice, options);
+      const making = voice.speak(text, choiceFor(quiz, text), options);
       audioChanged(quiz);
       id = await making;
       voiceErrors.delete(quiz);
@@ -241,7 +272,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
     if (audioJobs.has(quiz)) return;
     const choice = quiz.voice;
     const texts = new Set(quiz.allQuestions.map((q) => q.text));
-    const queue = [...texts].filter((text) => fresh || !voice.status(text, choice).id);
+    const queue = [...texts].filter((text) => fresh || !voice.status(text, choiceFor(quiz, text)).id);
     if (!queue.length) return;
     const job = { done: 0, total: queue.length, failed: 0, stopping: false };
     audioJobs.set(quiz, job);
@@ -331,6 +362,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
 
   function handleHost(quiz, ws, msg) {
     if (msg.type === 'voices') return void (voice && sendVoices(ws));
+    if (msg.type === 'voice') return void chooseVoice(quiz, msg.choice);
     if (msg.type === 'sample') return void (voice && quiz.voice && sendSample(quiz, ws));
     if (msg.type === 'replay') return void readOut(quiz, { replay: true });
     if (['makeAudio', 'makeAllAudio', 'stopAudio'].includes(msg.type)) return void handleAudio(quiz, msg);
@@ -338,7 +370,6 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
     const isConnected = (id) => connectionsOf(quiz, id).length > 0;
     switch (msg.type) {
       case 'start': quiz.start(now(), typeof msg.id === 'string' ? msg.id : undefined); break;
-      case 'voice': quiz.voice = cleanChoice(msg.choice); voiceErrors.delete(quiz); break;
       case 'theme': quiz.setTheme(msg.theme); break;
       case 'startRound': quiz.startRound(typeof msg.id === 'string' ? msg.id : undefined); break;
       case 'finishRound': quiz.finishRound(); break;

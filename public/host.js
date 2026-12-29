@@ -248,8 +248,11 @@ function onMessage(msg) {
   }
   const list = msg.voices.map((v) => ({ id: v.id, label: v.about ? `${v.name} (${v.about})` : v.name }));
   const chosen = voice.choice?.id;
-  if (chosen && !list.some((v) => v.id === chosen)) list.unshift({ id: chosen, label: 'Current voice' });
-  fill($('voice'), list, [h('option', { value: '' }, 'Off')]);
+  if (chosen && chosen !== 'random' && !list.some((v) => v.id === chosen)) list.unshift({ id: chosen, label: 'Current voice' });
+  fill($('voice'), list, [
+    h('option', { value: '' }, 'Off'),
+    h('option', { value: 'random' }, 'Random: a different voice each question'),
+  ]);
   fill($('delivery'), msg.deliveries);
   fill($('pace'), msg.paces);
   $('voice').disabled = false;

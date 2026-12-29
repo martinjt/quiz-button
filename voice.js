@@ -31,9 +31,13 @@ export const PACES = {
   fast: { label: 'Fast', tag: '[speaking quickly]' },
 };
 
+// Stands in for a voice id to give every question a different voice. Too short
+// to be a real one.
+export const RANDOM = 'random';
+
 // Returns a clean voice choice, or null for "do not read questions out".
 export function cleanChoice(choice) {
-  if (!choice || typeof choice.id !== 'string' || !/^\w{8,64}$/.test(choice.id)) return null;
+  if (!choice || typeof choice.id !== 'string' || (choice.id !== RANDOM && !/^\w{8,64}$/.test(choice.id))) return null;
   return {
     id: choice.id,
     delivery: Object.hasOwn(DELIVERIES, choice.delivery) ? choice.delivery : 'plain',
