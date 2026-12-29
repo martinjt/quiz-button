@@ -99,7 +99,7 @@ export function createMcp({ version, publicUrl, quizzes, createQuiz, sameKey, ed
     const headers = requestInfo?.headers;
     const scheme = headers?.get('x-forwarded-proto')?.startsWith('https') ? 'https' : 'http';
     const baseUrl = publicUrl || `${scheme}://${headers?.get('host') ?? 'localhost'}`;
-    const server = new McpServer({ name: 'quiz-button', version }, { instructions: INSTRUCTIONS });
+    const server = new McpServer({ name: 'thingamaquiz', version }, { instructions: INSTRUCTIONS });
 
     // Errors thrown by `run` reach the agent as tool errors. Like the websocket
     // spans, these never record names, questions or keys.

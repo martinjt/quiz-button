@@ -380,11 +380,22 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
     }
   }
 
+  // Anyone still connected is told. Anyone who is not finds out when they reconnect.
+  function deleteQuiz(quiz) {
+    quizzes.delete(quiz.code);
+    for (const p of quiz.players) dropPhoto(p.photo);
+    if (audioJobs.has(quiz)) audioJobs.get(quiz).stopping = true;
+    const connected = room(quiz.code);
+    sockets.delete(quiz.code);
+    for (const ws of connected) {
+      ws.quiz = undefined;
+      send(ws, { type: 'gone', ended: true, reason: 'The quiz master has deleted this quiz.' });
+    }
+  }
+
   function sweep() {
     for (const [code, quiz] of quizzes) {
-      if (room(code).size || Date.now() - quiz.updatedAt <= QUIZ_TTL_MS) continue;
-      for (const p of quiz.players) dropPhoto(p.photo);
-      quizzes.delete(code);
+      if (!room(code).size && Date.now() - quiz.updatedAt > QUIZ_TTL_MS) deleteQuiz(quiz);
     }
   }
 
@@ -430,8 +441,8 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
       return json(res, 413, { error: 'That photo is too large.' }, { connection: 'close' });
     }
     if (bytes.length < 4 || bytes.readUIntBE(0, 3) !== 0xffd8ff) return json(res, 415, { error: 'Send a JPEG photo.' });
-    // They may have been removed while the photo was uploading.
-    if (!quiz.players.includes(player)) return json(res, 403, { error: 'Join the quiz before adding a photo.' });
+    // They, or the whole quiz, may have been removed while the photo was uploading.
+    if (quizzes.get(quiz.code) !== quiz || !quiz.players.includes(player)) return json(res, 403, { error: 'Join the quiz before adding a photo.' });
     if (!player.photo && photos.size >= MAX_PHOTOS) return json(res, 503, { error: 'There is no room for more photos right now.' });
     const old = player.photo;
     player.photo = addPhoto(bytes);
@@ -457,7 +468,25 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
     if (pathname === '/api/quizzes') {
       const quiz = createQuiz(body.title);
       if (!quiz) return json(res, 503, { error: 'Too many quizzes are running. Try again later.' });
-      return json(res, 201, { code: quiz.code, hostKey: quiz.hostKey });
+      return json(res, 201, { code: quiz.code, hostKey: quiz.hostKey, title: quiz.title });
+    }
+
+    // Which of the quizzes a browser remembers can still be opened.
+    if (pathname === '/api/quizzes/running') {
+      const asked = Array.isArray(body.quizzes) ? body.quizzes : [];
+      const running = asked.filter((q) => quizzes.has(q?.code) && sameKey(q.hostKey, quizzes.get(q.code).hostKey));
+      return json(res, 200, { running: running.map((q) => q.code) });
+    }
+
+    const remove = /^\/api\/quizzes\/([A-Za-z]{4})\/delete$/.exec(pathname);
+    if (remove) {
+      const quiz = quizzes.get(remove[1].toUpperCase());
+      if (quiz) {
+        if (!sameKey(body.hostKey, quiz.hostKey)) return json(res, 403, { error: 'Only the quiz master can delete this quiz.' });
+        deleteQuiz(quiz);
+        save(); // straight away, so a crash cannot bring it back
+      }
+      return json(res, 200, { ok: true }); // already gone is what they wanted
     }
 
     const pick = /^\/api\/quizzes\/([A-Za-z]{4})\/avatar$/.exec(pathname);
@@ -571,7 +600,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
 
   function hello(ws, msg) {
     const quiz = typeof msg.code === 'string' ? quizzes.get(msg.code.toUpperCase()) : undefined;
-    if (!quiz) return send(ws, { type: 'gone', reason: 'There is no quiz with that code. It may have ended.' });
+    if (!quiz) return send(ws, { type: 'gone', ended: true, reason: 'There is no quiz with that code. It may have ended or been deleted.' });
     if (!['host', 'tv', 'player'].includes(msg.role)) return undefined;
     if (msg.role === 'host' && !sameKey(msg.key, quiz.hostKey)) {
       return send(ws, { type: 'gone', reason: 'This is not the quiz master link. Open the full link you were given when you created the quiz.' });
@@ -705,7 +734,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       dailyCharacters: Number(process.env.ELEVENLABS_DAILY_CHARACTERS) || undefined,
     },
   });
-  app.server.listen(port, () => console.log(`Quiz button is running on http://localhost:${port}`));
+  app.server.listen(port, () => console.log(`Thingamaquiz is running on http://localhost:${port}`));
   for (const signal of ['SIGTERM', 'SIGINT']) {
     process.on(signal, () => app.close().then(() => globalThis.flushTelemetry?.()).then(() => process.exit(0)));
   }
