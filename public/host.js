@@ -1,6 +1,7 @@
 import { buzzerById } from '/buzzers.js';
 import { $, avatar, codeFromPath, connect, h, joinUrl, keepAwake, plural, qr, region, seconds, showError, withoutScheme } from '/common.js';
 import { parseQuestions } from '/questions.js';
+import { THEMES } from '/themes.js';
 
 const MAX_QUESTIONS = 200; // the server's limit for one quiz
 
@@ -97,6 +98,7 @@ function render(s) {
       })),
     ] : undefined);
   loaded = s.questions.length;
+  if (document.activeElement !== $('theme')) $('theme').value = s.theme;
   // With a question voice on, its own panel says this.
   $('sound-warning').hidden = s.voice.tv !== 'blocked' || Boolean(s.voice.choice);
   renderVoice(s.voice);
@@ -219,6 +221,9 @@ $('file').addEventListener('change', async (e) => {
 });
 
 // ---- getting it onto the TV ----
+
+$('theme').append(...Object.entries(THEMES).map(([id, label]) => h('option', { value: id }, label)));
+$('theme').addEventListener('change', () => socket.send({ type: 'theme', theme: $('theme').value }));
 
 const tvUrl = `${location.origin}/tv/${code}`;
 $('open-tv').href = tvUrl;

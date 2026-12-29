@@ -1,6 +1,7 @@
 // The rules of the game. No I/O and no clocks: callers pass `now` (monotonic ms).
 import { randomBytes, randomInt } from 'node:crypto';
 import { BUZZERS, buzzerById } from './public/buzzers.js';
+import { THEMES } from './public/themes.js';
 
 // The most network delay we will credit back to a player.
 export const MAX_COMPENSATION_MS = 250;
@@ -32,8 +33,13 @@ export class Quiz {
     this.winner = null; // { id, name, colour, ms, buzzer }
     this.buzzes = [];
     this.voice = null; // { id, delivery, pace } when questions are read out
+    this.theme = 'classic'; // how the TV looks, one of THEMES
     this.openedAt = 0;
     this.updatedAt = Date.now();
+  }
+
+  setTheme(theme) {
+    if (typeof theme === 'string' && Object.hasOwn(THEMES, theme)) this.theme = theme;
   }
 
   // ---- players ----
@@ -242,7 +248,7 @@ export class Quiz {
         id, name, colour, score, photo, avatar, buzzer, connected: isConnected(id), lockedOut: this.lockedOut.includes(id),
       }))
       .sort((a, b) => b.score - a.score);
-    const view = { ...base, players, question: this.current?.text ?? '' };
+    const view = { ...base, theme: this.theme, players, question: this.current?.text ?? '' };
     if (role === 'host') {
       return { ...view, answer: this.current?.answer ?? '', questions: this.questions };
     }
