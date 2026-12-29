@@ -307,7 +307,11 @@ select { width: 100%; min-height: 48px; font: inherit; font-weight: 600; color: 
 .tv-split { height: 100%; display: grid; grid-template-columns: 1.15fr 1fr; gap: 6vw; align-items: center; }
 .tv-headline { font-size: 11vh; line-height: 1; font-weight: 800; letter-spacing: -.03em; text-wrap: balance; }
 .tv-answer { font-size: 5vh; font-weight: 700; line-height: 1.2; margin-top: 4vh; overflow-wrap: anywhere; }
-.tv-answer small { display: block; font-size: 3.2vh; font-weight: 600; }
+.tv-outcome { font-size: calc(var(--u) * 5); line-height: 1.15; font-weight: 700; overflow-wrap: anywhere; }
+.tv-reveal { --max: 13; font-size: max(var(--u) * 6, min(var(--u) * var(--max), var(--u) * 135 / var(--word))); line-height: 1.05; font-weight: 800; letter-spacing: -.02em; margin-top: 4vh; overflow-wrap: anywhere; }
+.tv-reveal.long { --max: 9; }
+.tv-reveal.longer { --max: 6; }
+.tv-reveal small { display: block; font-size: 3.2vh; font-weight: 600; letter-spacing: 0; margin-bottom: 1vh; }
 .scores li { --avatar: 7vh; display: flex; align-items: center; gap: 2vh; font-size: 4.6vh; font-weight: 700; padding: .9vh 0; }
 .scores li + li { border-top: 2px solid rgb(255 255 255 / .3); }
 .scores .name { flex: 1; min-width: 0; line-height: 1.1; }
