@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { WebSocket } from 'ws';
+import { AVATARS } from '../public/avatars.js';
+import { BUZZERS } from '../public/buzzers.js';
 import { createApp } from '../server.js';
 
 let app;
@@ -64,11 +66,20 @@ test('a whole question, end to end, surviving a restart', async () => {
   const bob = client({ role: 'player', code }, await join(code, 'Bob'));
   await host.until((s) => s.players?.filter((p) => p.connected).length === 2);
 
+  // Two noises neither of them was given.
+  const { me, taken } = await ann.until((s) => Object.keys(s.taken ?? {}).length);
+  const [first, second] = BUZZERS.map((b) => b.id).filter((id) => id !== me.buzzer && !(id in taken));
+  ann.send({ type: 'buzzer', id: first });
+  await bob.until((s) => s.taken[first] === 'Ann');
+  bob.send({ type: 'buzzer', id: first }); // too late
+  bob.send({ type: 'buzzer', id: second });
+  assert.equal((await ann.until((s) => s.taken[second] === 'Bob')).me.buzzer, first);
+
   host.send({ type: 'start' });
   const { round } = await ann.until((s) => s.phase === 'open');
   ann.send({ type: 'correct' }); // players cannot use host controls
   ann.send({ type: 'buzz', round });
-  assert.equal((await tv.until((s) => s.phase === 'locked')).winner.name, 'Ann');
+  assert.equal((await tv.until((s) => s.phase === 'locked')).winner.buzzer, first);
   assert.equal((await bob.until((s) => s.phase === 'locked')).me.won, false);
   host.send({ type: 'correct' });
   await ann.until((s) => s.phase === 'result' && s.me.score === 1);
@@ -114,6 +125,38 @@ test('photos: only for players, only JPEGs, kept over a restart, gone with the p
   host.close();
 });
 
+test('avatars: only for players, only from the list, and they swap with photos', async () => {
+  const { code, hostKey } = await (await post('/api/quizzes', {})).json();
+  const cookie = await join(code, 'Ann');
+  const pick = async (avatar, headers = { cookie }) => (await fetch(`http://${base}/api/quizzes/${code}/avatar`, {
+    method: 'POST', body: JSON.stringify({ avatar }), headers: { 'content-type': 'application/json', ...headers },
+  })).status;
+  assert.equal(await pick('fox', {}), 403);
+  for (const bad of ['../app.css', 'FOX', '', null, ['fox']]) assert.equal(await pick(bad), 400);
+  assert.equal(await pick('fox'), 200);
+
+  const host = client({ role: 'host', code, key: hostKey });
+  await host.until((s) => s.players?.[0]?.avatar === 'fox');
+  await fetch(`http://${base}/api/quizzes/${code}/photo`, {
+    method: 'POST', headers: { 'content-type': 'image/jpeg', cookie }, body: Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+  });
+  const { photo } = (await host.until((s) => s.players[0].photo && !s.players[0].avatar)).players[0];
+  assert.equal(await pick('owl'), 200);
+  await host.until((s) => s.players[0].avatar === 'owl' && !s.players[0].photo);
+  assert.equal((await fetch(`http://${base}/photos/${photo}.jpg`)).status, 404); // the photo is deleted
+
+  await app.close();
+  await listen();
+  const ann = client({ role: 'player', code }, cookie);
+  assert.equal((await ann.until((s) => s.me)).me.avatar, 'owl');
+  ann.close();
+  for (const name of AVATARS) {
+    const res = await fetch(`http://${base}/avatars/${name}.svg`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('content-type'), 'image/svg+xml');
+  }
+});
+
 test('a full question list loads in one go and runs in order', async () => {
   const { code, hostKey } = await (await post('/api/quizzes', {})).json();
   const host = client({ role: 'host', code, key: hostKey });
@@ -127,6 +170,24 @@ test('a full question list loads in one go and runs in order', async () => {
   host.send({ type: 'clearQuestions' });
   await host.until((v) => v.questions.length === 0);
   host.close();
+});
+
+test('the quiz master picks the TV theme, and it survives a restart', async () => {
+  const { code, hostKey } = await (await post('/api/quizzes', {})).json();
+  const host = client({ role: 'host', code, key: hostKey });
+  let tv = client({ role: 'tv', code });
+  assert.equal((await tv.until((s) => s.phase)).theme, 'classic');
+  host.send({ type: 'theme', theme: 'christmas' });
+  await tv.until((s) => s.theme === 'christmas');
+  for (const theme of ['nope', 'toString', ['halloween'], null]) host.send({ type: 'theme', theme });
+  host.send({ type: 'addQuestion', text: 'sent after the bad themes' });
+  assert.equal((await host.until((s) => s.questions?.length)).theme, 'christmas');
+
+  await app.close();
+  await listen();
+  tv = client({ role: 'tv', code });
+  assert.equal((await tv.until((s) => s.phase)).theme, 'christmas');
+  tv.close();
 });
 
 test('the host link is needed to run the quiz', async () => {
@@ -147,7 +208,7 @@ test('a visitor without a cookie is asked to join', async () => {
 
 test('pages, bad input and unknown quizzes', async () => {
   const status = async (url, options) => (await fetch(`http://${base}${url}`, options)).status;
-  for (const url of ['/', '/BCDF', '/tv/BCDF', '/host/BCDF', '/font.woff2', '/qrcode.js', '/healthz']) assert.equal(await status(url), 200);
+  for (const url of ['/', '/BCDF', '/tv/BCDF', '/host/BCDF', '/font.woff2', '/qrcode.js', '/healthz', '/themes.js', '/decor.js']) assert.equal(await status(url), 200);
   assert.equal(await status('/server.js'), 404);
   assert.equal(await status('/api/quizzes', { method: 'POST', body: '{}' }), 415);
   assert.equal((await post('/api/quizzes', null)).status, 400);

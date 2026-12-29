@@ -1,4 +1,6 @@
+import { createBuzzerPlayer } from '/buzzers.js';
 import { $, avatar, codeFromPath, connect, h, joinUrl, keepAwake, plural, qr, region, seconds, withoutScheme } from '/common.js';
+import { decor } from '/decor.js';
 
 const code = codeFromPath();
 const url = await joinUrl(code);
@@ -7,6 +9,7 @@ let last;
 // ---- sound ----
 
 const audio = window.AudioContext ? new AudioContext() : undefined;
+const buzzers = audio && createBuzzerPlayer(audio);
 function tone(freq, at, length, type = 'square', volume = 0.12) {
   if (audio?.state !== 'running') return;
   const osc = audio.createOscillator();
@@ -22,7 +25,11 @@ function tone(freq, at, length, type = 'square', volume = 0.12) {
 }
 const sounds = {
   open: () => { tone(660, 0, 0.12, 'triangle', 0.3); tone(990, 0.1, 0.25, 'triangle', 0.3); },
-  locked: () => { tone(196, 0, 0.55); tone(147, 0, 0.55); },
+  locked: ({ winner }) => {
+    // Playing while sound is blocked would queue it up for later.
+    if (winner.buzzer && audio?.state === 'running') buzzers.play(winner.buzzer);
+    else { tone(196, 0, 0.55); tone(147, 0, 0.55); }
+  },
   correct: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.3, 'triangle', 0.3)),
   nobody: () => { tone(220, 0, 0.25, 'triangle', 0.3); tone(165, 0.2, 0.45, 'triangle', 0.3); },
 };
@@ -32,7 +39,7 @@ const sounds = {
 const hello = { role: 'tv', code, soundOn: audio?.state === 'running' };
 let promptOver = false;
 function showSoundPrompt() {
-  $('sound').hidden = !audio || audio.state === 'running' || (promptOver && !last?.voice);
+  $('sound').hidden = !audio || audio.state === 'running' || (promptOver && !last?.voice && last?.phase !== 'lobby');
 }
 if (audio) {
   audio.onstatechange = () => {
@@ -73,10 +80,16 @@ async function say(id) {
 
 // ---- pieces ----
 
-// Sizes a name to fill the width whatever its length.
-const bigName = (text) => h('p', { class: 'big-name', vars: { len: Math.max(5, [...text].length) } }, text);
+const bigName = (text) => h('p', { class: 'big-name' }, text);
 const corner = () => h('aside', { class: 'corner' }, h('div', { class: 'qr' }, qr(url)), h('p', {}, 'Join in', h('strong', {}, code)));
 const questionText = (text) => h('p', { class: `tv-question${text.length > 80 ? ' long' : ''}` }, text);
+// Always bigger than who got the point. Long answers step down to fit the
+// column, and --word keeps a long single word from being split across lines.
+function answerText(text) {
+  const size = text.length > 70 ? ' longer' : text.length > 24 ? ' long' : '';
+  const word = Math.max(...text.split(/\s+/).map((w) => [...w].length));
+  return h('p', { class: `tv-reveal${size}`, vars: { word } }, h('small', {}, 'Answer'), text);
+}
 
 function scores(players, max) {
   const shown = players.slice(0, max);
@@ -113,11 +126,35 @@ function crowd(players) {
     avatar(p), h('span', { class: 'name' }, p.name)));
 }
 
+// Shrinks the main name (player or quiz title) from its stylesheet size until everything stacked with it
+// fits the height of the screen and no word is wider than its column. Layout
+// sizes are used because they ignore the entrance animation.
+function fitName() {
+  const el = $('screen').querySelector('.big-name, .tv-headline, .tv-lobby h1');
+  if (!el) return;
+  el.style.fontSize = '';
+  const { firstElementChild: first, lastElementChild: end } = el.parentElement;
+  const height = el.closest('.tv-centre, .tv-split, .tv-lobby').clientHeight;
+  const fits = () => el.scrollWidth <= el.clientWidth && end.offsetTop + end.offsetHeight - first.offsetTop <= height;
+  if (fits()) return;
+  let low = 0;
+  let high = parseFloat(getComputedStyle(el).fontSize);
+  while (high - low > 0.5) {
+    const size = (low + high) / 2;
+    el.style.fontSize = `${size}px`;
+    if (fits()) low = size; else high = size;
+  }
+  el.style.fontSize = `${low}px`;
+}
+addEventListener('resize', fitName);
+document.fonts.addEventListener('loadingdone', fitName);
+
 // Only what each screen shows, so someone joining does not replay an animation.
 function shownData(s) {
   if (s.phase === 'open') return [s.phase, s.round, s.question];
   if (s.phase === 'locked') return [s.phase, s.round, s.winner, s.question];
-  return s;
+  const { theme, ...rest } = s; // changing the theme only changes colours and decorations
+  return rest;
 }
 
 function screen(s) {
@@ -140,8 +177,8 @@ function screen(s) {
       h('div', { class: 'tv-split' },
         h('div', {},
           h('p', { class: 'tv-label' }, s.winner ? 'Correct' : `Question ${s.asked}`),
-          h('p', { class: 'tv-headline' }, s.winner ? `${s.winner.name} gets the point` : 'Nobody got it'),
-          s.answer && h('p', { class: 'tv-answer' }, h('small', {}, 'Answer'), s.answer)),
+          h('p', { class: s.answer ? 'tv-outcome' : 'tv-headline' }, s.winner ? `${s.winner.name} gets the point` : 'Nobody got it'),
+          s.answer && answerText(s.answer)),
         scores(s.players, 8)),
     ];
   }
@@ -166,15 +203,22 @@ const socket = connect(hello, {
     if (last && (last.phase !== s.phase || last.asked !== s.asked)) hush();
     const look = s.phase === 'result' && !s.winner ? 'nobody' : s.phase;
     document.body.dataset.phase = look;
+    document.body.dataset.theme = s.theme;
     document.title = s.title;
+    region($('decor'), s.theme, () => decor(s.theme));
     region($('screen'), shownData(s), () => screen(s));
+    fitName();
     const everyone = s.phase === 'open' ? [...s.players].sort((a, b) => a.name.localeCompare(b.name)) : [];
     const size = crowdSize(everyone.length);
     $('crowd').hidden = !everyone.length;
     $('crowd').className = size >= 8 ? '' : 'faces-only';
     $('crowd').style.setProperty('--size', size);
     region($('crowd'), everyone.map(({ score, ...p }) => p), () => crowd(everyone));
-    if (last && (last.phase !== s.phase || last.round !== s.round)) sounds[look === 'result' ? 'correct' : look]?.();
+    if (last && (last.phase !== s.phase || last.round !== s.round)) {
+      buzzers?.stop();
+      sounds[look === 'result' ? 'correct' : look]?.(s);
+    }
+    for (const p of s.players) buzzers?.prepare(p.buzzer); // so it plays the instant they buzz
     last = s;
     showSoundPrompt();
   },

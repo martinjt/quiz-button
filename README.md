@@ -8,7 +8,7 @@ A live quiz buzzer. Phones are the buttons, the TV shows who was fastest, and yo
 
 1. Open the site and choose **Create quiz**. You land on the quiz master page. Keep its link: it is the only way back to the controls.
 2. Put the TV view up with **Cast to TV** or **Open TV view**. It shows a QR code and a four-letter code.
-3. Players scan the code, type a name, take a photo if they like, and get a big button. A cookie remembers them, so a refresh or a locked phone does not lose their place or score. Tapping their name between questions changes it.
+3. Players scan the code, type a name, take a photo or pick an avatar if they like, choose a buzzer noise and get a big button. A cookie remembers them, so a refresh or a locked phone does not lose their place or score. Tapping their name between questions changes it.
 4. Press **Start question**. Every button goes live and the fastest player gets to answer.
 5. Mark it **Correct** (one point) or **Wrong** (that player sits out and the buzzers reopen for everyone else).
 
@@ -34,11 +34,17 @@ The background colour tells the room what is happening.
   </tr>
 </table>
 
+#### Themes
+
+Under **TV and invites**, choose a **TV theme**: Classic, Christmas, New Year, Valentine's Day, Easter, Halloween or Birthday. It changes the colours and decorations on every open TV view straight away, even mid-question. Decorations hold still on devices set to reduce motion.
+
+![A question on the TV in the Christmas theme, with fairy lights and falling snow](docs/screenshots/tv-christmas.png)
+
 ### On players' phones
 
 <table>
   <tr>
-    <td align="center" width="20%"><img src="docs/screenshots/player-join.png" alt="Phone form for a name and photo"><br>Join</td>
+    <td align="center" width="20%"><img src="docs/screenshots/player-join.png" alt="Phone form for joining, with a photo button and 16 animal avatars to pick from"><br>Join</td>
     <td align="center" width="20%"><img src="docs/screenshots/player-waiting.png" alt="Phone with a grey button waiting for a question"><br>Waiting</td>
     <td align="center" width="20%"><img src="docs/screenshots/player-live.png" alt="Phone with a live red button"><br>Live</td>
     <td align="center" width="20%"><img src="docs/screenshots/player-first.png" alt="Phone telling the player they were first"><br>First</td>
@@ -65,6 +71,14 @@ What year did the first Chromecast go on sale? | 2013
 
 The answer is optional and stays hidden from players until the question ends. CSV files use the first column for the question and the second for the answer. You can also skip the list and read your own out loud.
 
+## Buzzer noises
+
+Everyone gets their own noise, which plays on the TV when they buzz first. Players are given a spare one as they join and can swap it for any other that is free, from air horn to whoopee cushion. Each noise belongs to one player at a time, and the list shows who has the rest. Removing a player frees theirs up.
+
+The noises are generated in the browser, so there are no audio files. To add one, add a line to `public/buzzers.js`. If there are more players than noises, the latecomers share a plain buzz.
+
+Browsers may block sound until someone clicks on the TV view. The quiz master page tells you if that is the case.
+
 ## Reading questions out
 
 Set `ELEVENLABS_API_KEY` and a **Question voice** panel appears on the quiz master page. Pick a voice from your ElevenLabs account, a delivery (such as dramatic, game show host or whispered) and a pace. Each question is then read out on the TV as you start it, and **Read it out again** replays it. Someone buzzing cuts it off.
@@ -72,7 +86,6 @@ Set `ELEVENLABS_API_KEY` and a **Question voice** panel appears on the quiz mast
 - The key needs access to text to speech and to listing voices. It never leaves the server.
 - The next question is generated ahead of time so there is no pause, and replays are free because clips are kept until the server restarts.
 - The site has no login, so anyone who can reach it can use the voice. `ELEVENLABS_DAILY_CHARACTERS` caps what that can cost you.
-- Browsers may block sound until someone clicks on the TV view. The quiz master page tells you if that is the case.
 
 ## Run it
 

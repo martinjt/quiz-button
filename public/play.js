@@ -1,3 +1,5 @@
+import { AVATARS } from '/avatars.js';
+import { BUZZERS, buzzerById, createBuzzerPlayer } from '/buzzers.js';
 import { $, avatar, codeFromPath, connect, h, keepAwake, plural, post, region, seconds, showError } from '/common.js';
 
 const code = codeFromPath();
@@ -9,9 +11,9 @@ const remembered = () => { try { return localStorage.getItem('name') ?? ''; } ca
 const remember = (name) => { try { localStorage.setItem('name', name); } catch { /* private mode */ } };
 $('name').value = remembered();
 
-// ---- photo ----
+// ---- picture ----
 
-let pendingPhoto; // taken on the join form, sent once we are in
+let pendingPicture; // chosen on the join form, sent once we are in
 
 function toast(message) {
   $('toast').textContent = message;
@@ -33,38 +35,138 @@ async function shrink(file) {
   return { canvas, blob };
 }
 
-async function upload(blob) {
+// Sends a picture: { photo: Blob } or { avatar: name }.
+async function sendPicture({ photo, avatar: picked }) {
   try {
-    const res = await fetch(`/api/quizzes/${code}/photo`, {
-      method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: blob,
+    const res = await fetch(`/api/quizzes/${code}/${photo ? 'photo' : 'avatar'}`, {
+      method: 'POST',
+      headers: { 'content-type': photo ? 'image/jpeg' : 'application/json' },
+      body: photo ?? JSON.stringify({ avatar: picked }),
     });
     if (!res.ok) toast((await res.json()).error);
   } catch {
-    toast('Your photo did not send. Check your connection and try again.');
+    toast('Your picture did not send. Check your connection and try again.');
   }
 }
 
-for (const input of document.querySelectorAll('.photo-input')) {
-  input.addEventListener('change', async () => {
-    const [file] = input.files;
-    input.value = ''; // so picking the same photo again still counts
-    if (!file) return;
-    let photo;
-    try {
-      photo = await shrink(file);
-    } catch {
-      toast('That photo could not be opened. Try taking another.');
-      return;
-    }
-    if (state?.me) {
-      upload(photo.blob);
-      return;
-    }
-    pendingPhoto = photo.blob;
-    $('join-avatar').replaceChildren(h('span', { class: 'avatar' }, photo.canvas));
-    $('photo-label').textContent = 'Retake photo';
-  });
+// Once we are in, a picture is sent straight away. Before that it waits, and
+// the join form shows `preview`.
+function choose(picture, preview) {
+  $('picture').close();
+  if (state?.me) {
+    sendPicture(picture);
+    return;
+  }
+  pendingPicture = picture;
+  $('join-avatar').replaceChildren(h('span', { class: 'avatar' }, preview));
+  $('join-picture').textContent = 'Change picture';
 }
+
+$('photo').addEventListener('change', async () => {
+  const [file] = $('photo').files;
+  $('photo').value = ''; // so picking the same photo again still counts
+  if (!file) return;
+  $('picture').close();
+  let photo;
+  try {
+    photo = await shrink(file);
+  } catch {
+    toast('That photo could not be opened. Try taking another.');
+    return;
+  }
+  choose({ photo: photo.blob }, photo.canvas);
+});
+
+const avatarImage = (name) => h('img', { src: `/avatars/${name}.svg`, alt: '' });
+function openPicture() {
+  const current = state?.me ? state.me.avatar : pendingPicture?.avatar;
+  $('avatars').replaceChildren(...AVATARS.map((name) => h('button', {
+    type: 'button', class: 'avatar', vars: { c: state?.me?.colour ?? '#fff' },
+    'aria-label': name, 'aria-pressed': String(name === current),
+    onclick: () => choose({ avatar: name }, avatarImage(name)),
+  }, avatarImage(name))));
+  $('picture').showModal();
+}
+$('join-picture').addEventListener('click', openPicture);
+$('me-picture').addEventListener('click', openPicture);
+$('picture-cancel').addEventListener('click', () => $('picture').close());
+
+// ---- choosing a buzzer ----
+
+const picker = $('picker');
+let previews; // made on the first tap, as phones only allow sound after one
+let picked; // the one being listened to
+let claiming; // the one we asked the server for
+let offerPicker = false; // just joined, so show the list once
+
+const choices = new Map(BUZZERS.map((b) => {
+  const owner = h('small');
+  const el = h('button', { type: 'button', class: 'choice', onclick: () => listen(b.id) }, h('span', {}, b.name), owner);
+  return [b.id, { el, owner }];
+}));
+$('picker-list').append(...[...new Set(BUZZERS.map((b) => b.group))].map((group) => h('section', {},
+  h('h3', {}, group),
+  h('div', { class: 'choices' }, BUZZERS.filter((b) => b.group === group).map((b) => choices.get(b.id).el)))));
+
+function listen(id) {
+  picked = id;
+  $('picker-error').hidden = true;
+  renderPicker();
+  if (!window.AudioContext) return;
+  if (!previews) {
+    const audio = new AudioContext();
+    previews = { audio, player: createBuzzerPlayer(audio) };
+  }
+  previews.audio.resume();
+  previews.player.play(id);
+}
+
+function renderPicker() {
+  const { me, taken } = state;
+  for (const [id, { el, owner }] of choices) {
+    el.disabled = id in taken;
+    el.setAttribute('aria-pressed', String(id === picked));
+    owner.textContent = id in taken ? `Taken by ${taken[id]}` : id === me.buzzer ? 'Yours' : '';
+  }
+  const mine = picked === me.buzzer;
+  $('picker-use').textContent = !picked ? 'Pick a buzzer' : mine ? `Keep ${buzzerById(picked).name}` : `Use ${buzzerById(picked).name}`;
+  $('picker-use').disabled = !picked || picked in taken;
+}
+
+function openPicker() {
+  picked = state.me.buzzer;
+  claiming = undefined;
+  $('picker-error').hidden = true;
+  renderPicker();
+  picker.showModal();
+  choices.get(picked)?.el.scrollIntoView({ block: 'center' });
+}
+
+function pickerError(message) {
+  claiming = undefined;
+  $('picker-error').textContent = message;
+  $('picker-error').hidden = false;
+}
+
+// Runs on every update: the list shows what others take as they take it.
+function updatePicker() {
+  if (!state.me) { picker.close(); return; }
+  if (claiming && state.me.buzzer === claiming) picker.close();
+  else if (claiming && claiming in state.taken) pickerError(`${state.taken[claiming]} just took that one. Pick another.`);
+  if (state.phase === 'open' && state.canBuzz) picker.close(); // never in the way of the button
+  else if (offerPicker && !picker.open) openPicker();
+  offerPicker = false;
+  if (picker.open) renderPicker();
+}
+
+$('change-buzzer').addEventListener('click', openPicker);
+$('picker-close').addEventListener('click', () => picker.close());
+$('picker-use').addEventListener('click', () => {
+  if (picked === state.me.buzzer) { picker.close(); return; }
+  if (socket.send({ type: 'buzzer', id: picked })) claiming = picked;
+  else pickerError('That did not send. Check your connection and try again.');
+});
+picker.addEventListener('close', () => { claiming = undefined; previews?.player.stop(); });
 
 // ---- game ----
 
@@ -87,8 +189,9 @@ function render() {
   $('join').hidden = !!state.me;
   $('join-title').textContent = state.title;
   document.title = state.title;
-  // Never let the form cover a live buzzer.
+  // Never let the name form or the pictures cover a live buzzer.
   if (!state.me || state.phase === 'open') $('rename').close();
+  if (state.me && state.phase === 'open') $('picture').close();
   if (!state.me) {
     document.body.dataset.look = 'wait';
     return;
@@ -100,10 +203,13 @@ function render() {
   $('me').textContent = state.me.name;
   $('me').setAttribute('aria-label', `${state.me.name}, change your name`);
   $('me').disabled = state.phase === 'open';
-  region($('me-avatar'), [state.me.name, state.me.colour, state.me.photo], () => avatar(state.me));
-  $('photo-change').textContent = state.me.photo ? 'Change' : 'Add photo';
+  region($('me-avatar'), [state.me.name, state.me.colour, state.me.photo, state.me.avatar], () => avatar(state.me));
+  $('photo-change').textContent = state.me.photo || state.me.avatar ? 'Change' : 'Add picture';
+  $('me-picture').disabled = state.phase === 'open';
   $('score').textContent = plural(state.me.score, 'point');
   buzzer.disabled = name !== 'open';
+  $('change-buzzer').textContent = `Buzzer: ${buzzerById(state.me.buzzer)?.name ?? 'none'}`;
+  $('change-buzzer').disabled = name === 'open' || name === 'pressed';
 }
 
 const socket = connect({ role: 'player', code }, {
@@ -115,6 +221,7 @@ const socket = connect({ role: 'player', code }, {
     else if (next.phase === 'open' && !next.lockedOut) pressedRound = next.round;
     state = next;
     render();
+    updatePicker();
     if (justOpened) navigator.vibrate?.(40);
     if (justWon) navigator.vibrate?.([80, 60, 160]);
   },
@@ -132,7 +239,8 @@ buzzer.addEventListener('pointerdown', buzz);
 buzzer.addEventListener('click', buzz);
 buzzer.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('keydown', (e) => {
-  if (e.code === 'Space' && !e.repeat && state?.me && !$('rename').open) { e.preventDefault(); buzz(); }
+  if (e.target.closest?.('dialog, #change-buzzer:enabled, #me-picture:enabled, #me:enabled')) return;
+  if (e.code === 'Space' && !e.repeat && state?.me) { e.preventDefault(); buzz(); }
 });
 
 $('join').addEventListener('submit', async (e) => {
@@ -143,9 +251,10 @@ $('join').addEventListener('submit', async (e) => {
   if (error) return;
   remember(name.trim());
   $('name').blur();
+  offerPicker = true;
   socket.reopen(); // reconnect so the socket carries the new cookie
-  if (pendingPhoto) upload(pendingPhoto);
-  pendingPhoto = undefined;
+  if (pendingPicture) sendPicture(pendingPicture);
+  pendingPicture = undefined;
 });
 
 // ---- changing name ----

@@ -18,7 +18,7 @@
   <input id="name" maxlength="20" autocomplete="nickname" required>
   <div class="photo-row">
     <span id="join-avatar"></span>
-    <label class="btn white photo-pick"><span id="photo-label">Take a photo</span><input class="photo-input" type="file" accept="image/*" capture="user"></label>
+    <button id="join-picture" class="btn white" type="button">Add a picture</button>
     <span class="hint">Optional. It shows on the TV.</span>
   </div>
   <p class="error" role="alert" hidden></p>
@@ -26,10 +26,11 @@
 </form>
 <main id="game" class="play-main" hidden>
   <header>
-    <label class="photo-pick me-photo"><span id="me-avatar"></span><span class="photo-change" id="photo-change">Add photo</span><input class="photo-input" type="file" accept="image/*" capture="user" aria-label="Take your photo"></label>
+    <button id="me-picture" class="me-photo" type="button"><span id="me-avatar"></span><span class="photo-change" id="photo-change">Add picture</span></button>
     <button id="me" type="button"></button><span id="score"></span>
   </header>
   <div class="play-status" role="status"><p id="headline"></p><p id="detail"></p></div>
+  <button id="change-buzzer" class="btn quiet my-buzzer" type="button"></button>
   <button id="buzzer" class="buzzer" type="button"><span>Buzz</span></button>
 </main>
 <dialog id="rename" aria-labelledby="rename-title">
@@ -43,6 +44,27 @@
       <button id="rename-cancel" class="btn quiet" type="button">Cancel</button>
     </div>
   </form>
+</dialog>
+<dialog id="picture" aria-labelledby="picture-title">
+  <h2 id="picture-title">Your picture</h2>
+  <label class="btn yellow photo-pick">Take a photo<input class="photo-input" id="photo" type="file" accept="image/*" capture="user"></label>
+  <p id="avatars-label">Or pick an avatar</p>
+  <div id="avatars" role="group" aria-labelledby="avatars-label"></div>
+  <button id="picture-cancel" class="btn quiet" type="button">Cancel</button>
+</dialog>
+<dialog id="picker" class="picker" aria-labelledby="picker-title">
+  <header>
+    <h2 id="picker-title">Choose your buzzer</h2>
+    <p>Tap one to hear it here. In the quiz it plays on the TV.</p>
+  </header>
+  <div id="picker-list" class="picker-list"></div>
+  <footer>
+    <p class="error" id="picker-error" role="alert" hidden></p>
+    <div class="row">
+      <button class="btn quiet" type="button" id="picker-close">Close</button>
+      <button class="btn yellow" type="button" id="picker-use"></button>
+    </div>
+  </footer>
 </dialog>
 <p id="toast" class="toast" role="alert" hidden></p>
 </body>
