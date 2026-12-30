@@ -86,6 +86,7 @@ if (audio) {
 }
 
 // Reading the question out. Starting one clip, or a buzz, cuts off the last.
+// The server is told when one ends (or cannot play), as the buzzers wait for it.
 let speaking;
 let speech = 0;
 function hush() {
@@ -96,18 +97,21 @@ function hush() {
 async function say(id) {
   hush();
   const mine = speech;
-  if (audio?.state !== 'running') return;
+  const done = () => { if (mine === speech) socket.send({ type: 'said', id }); };
+  if (audio?.state !== 'running') return void done();
   try {
     const res = await fetch(`${appUrl}audio/${id}.mp3`);
-    if (!res.ok) return;
+    if (!res.ok) return void done();
     const buffer = await audio.decodeAudioData(await res.arrayBuffer());
     if (mine !== speech) return;
     speaking = audio.createBufferSource();
     speaking.buffer = buffer;
     speaking.connect(audio.destination);
-    speaking.start(audio.currentTime + 0.35); // lets the opening chime finish
+    speaking.onended = done;
+    speaking.start(audio.currentTime + 0.35); // lets a chime finish
   } catch (error) {
     console.error('Could not play the question:', error);
+    done();
   }
 }
 
@@ -194,10 +198,12 @@ function fitName() {
 addEventListener('resize', fitName);
 document.fonts.addEventListener('loadingdone', fitName);
 
+const asking = (s) => s.phase === 'reading' || s.phase === 'open';
+
 // Only what each screen shows, so someone joining does not replay an animation.
 function shownData(s) {
   if (s.phase === 'intro') return [s.phase, s.round];
-  if (s.phase === 'open') return [s.phase, s.turn, s.question];
+  if (asking(s)) return ['asking', s.asked, s.question]; // stays put as the buzzers open
   if (s.phase === 'locked') return [s.phase, s.turn, s.winner, s.question];
   const { theme, ...rest } = s; // changing the theme only changes colours and decorations
   return rest;
@@ -229,7 +235,7 @@ function screen(s) {
       corner('foot'),
     ];
   }
-  if (s.phase === 'open') {
+  if (asking(s)) {
     return [
       h('div', { class: 'tv-ask' },
         h('p', { class: 'tv-label' }, questionLabel(s)),
@@ -286,7 +292,7 @@ const socket = connect(hello, {
     region($('decor'), s.theme, () => decor(s.theme));
     region($('screen'), shownData(s), () => screen(s));
     fitName();
-    const everyone = s.phase === 'open' ? [...s.players].sort((a, b) => a.name.localeCompare(b.name)) : [];
+    const everyone = asking(s) ? [...s.players].sort((a, b) => a.name.localeCompare(b.name)) : [];
     const size = crowdSize(everyone.length);
     $('crowd').hidden = !everyone.length;
     $('crowd').className = size >= 8 ? '' : 'faces-only';

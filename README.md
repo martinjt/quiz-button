@@ -141,6 +141,8 @@ Browsers may block sound until someone clicks on the TV view. The quiz master pa
 
 Set `ELEVENLABS_API_KEY` and a **Question voice** panel appears on the quiz master page. Pick a voice from your ElevenLabs account, a delivery (such as quiz master, happy, inquisitive or dramatic) and a pace. Each round is introduced and each question read out on the TV as you start it, and **Read it out again** replays it. Someone buzzing cuts it off.
 
+The buzzers stay shut while a question is read out, and open as soon as the TV finishes. **Open the buzzers now** on the quiz master page skips the rest. If there is nothing to hear (no TV view open, its sound is blocked, or the audio could not be made) they open straight away. A replay leaves them as they are.
+
 - The key needs access to text to speech and to listing voices. It never leaves the server.
 - **Make all audio** (or **Make the missing 5**, if some are done) in the Questions panel generates every question in advance. Each question shows whether it has audio, with buttons to listen to it on the quiz master page and to make a new take. **Remake all** replaces the lot.
 - ElevenLabs plans limit how many requests can run at once. If that limit is hit, the quiz waits and tries again for a few seconds before reporting it.

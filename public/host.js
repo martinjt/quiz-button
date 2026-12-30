@@ -20,6 +20,8 @@ const button = (style, label, onclick, extra) => h('button', { class: `btn ${sty
 
 const allQuestions = (s) => s.rounds.flatMap((r) => r.questions);
 
+const busy = (s) => ['reading', 'open', 'locked'].includes(s.phase);
+
 function stage(s) {
   const connected = s.players.filter((p) => p.connected).length;
   const playing = s.rounds.find((r) => r.id === s.roundId);
@@ -50,6 +52,12 @@ function stage(s) {
   const again = canRead && button('white', 'Read it out again', act('replay'));
 
   switch (s.phase) {
+    case 'reading':
+      return [
+        h('h2', {}, 'Reading the question out'), ...question,
+        h('p', { class: 'hint' }, 'The buzzers open when the TV has finished.'),
+        h('div', { class: 'row' }, button('yellow', 'Open the buzzers now', act('openBuzzers')), button('quiet', 'End question', act('close'))),
+      ];
     case 'open':
       return [
         h('h2', {}, 'Buzzers are live'), ...question,
@@ -163,13 +171,13 @@ function render(s) {
   region($('players'), s.players, () => s.players.length
     ? h('ul', { class: 'list' }, s.players.map(playerRow))
     : h('p', { class: 'hint' }, 'Nobody has joined yet. Put the TV view up so people can scan the code.'));
-  const canStart = connected > 0 && s.phase !== 'open' && s.phase !== 'locked';
+  const canStart = connected > 0 && !busy(s);
   region($('questions'), [s.rounds, s.roundId, s.phase, canStart], () => [
     ...s.rounds.map((r) => roundBlock(s, r, canStart)),
     total > 0 && h('div', { class: 'row' }, button('white', 'Remove all questions', () => {
       const what = s.rounds.length > 1 ? `all ${s.rounds.length} rounds and their questions` : `all ${total} questions`;
       if (confirm(`Remove ${what}?`)) act('clearQuestions')();
-    }, { disabled: s.phase === 'open' || s.phase === 'locked' })),
+    }, { disabled: busy(s) })),
   ]);
   $('add-to').hidden = s.rounds.length < 2;
   const target = $('target').value;

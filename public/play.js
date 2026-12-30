@@ -156,7 +156,7 @@ function updatePicker() {
   if (claiming && state.me.buzzer === claiming) picker.close();
   else if (claiming && claiming in state.taken) pickerError(`${state.taken[claiming]} just took that one. Pick another.`);
   if (state.phase === 'open' && state.canBuzz) picker.close(); // never in the way of the button
-  else if (offerPicker && !['open', 'locked'].includes(state.phase)) {
+  else if (offerPicker && !['reading', 'open', 'locked'].includes(state.phase)) {
     offerPicker = false;
     if (!picker.open) openPicker();
   }
@@ -177,6 +177,7 @@ picker.addEventListener('close', () => { claiming = undefined; previews?.player.
 function look() {
   const { phase, me, winner, asked, lockedOut } = state;
   const points = `${plural(me.score, 'point')}`;
+  if (phase === 'reading') return ['wait', 'Listen…', 'The button goes live when the question has been read out.'];
   if (phase === 'open' && lockedOut) return ['out', 'Sit this one out', 'You have had your go at this question.'];
   if (phase === 'open' && pressedTurn === state.turn) return ['pressed', 'Buzzed!', 'Checking who was fastest…'];
   if (phase === 'open') return ['open', 'Go!', 'Hit the button if you know it.'];
@@ -194,7 +195,7 @@ function look() {
 // top so that a long question cannot push it out of sight.
 function questionCard() {
   const { phase, question, answer } = state;
-  const showing = ['open', 'locked', 'result'].includes(phase);
+  const showing = ['reading', 'open', 'locked', 'result'].includes(phase);
   region($('question'), [showing, question, answer], () => {
     $('question').scrollTop = 0;
     return showing ? [

@@ -127,6 +127,30 @@ test('removing the player who is answering frees up the question', () => {
   assert.equal(quiz.phase, 'open');
 });
 
+test('buzzers stay shut until the question has been read out', () => {
+  const [quiz, ann] = setup('Ann');
+  quiz.addQuestions([{ text: 'Q1' }, { text: 'Q2' }]);
+  quiz.start(0, undefined, { readFirst: true });
+  assert.equal(quiz.phase, 'reading');
+  assert.equal(quiz.buzz(ann.id, quiz.turn, 5, 0), false);
+  quiz.start(6); // ignored
+  assert.equal(quiz.asked, 1);
+  assert.equal(Quiz.from(JSON.parse(JSON.stringify(quiz)), 10).phase, 'open'); // nothing left to wait for
+  quiz.finishReading(4000);
+  assert.ok(quiz.buzz(ann.id, quiz.turn, 4300, 0));
+  quiz.settle(quiz.turn);
+  assert.equal(quiz.winner.ms, 300); // timed from when they opened
+  quiz.finishReading(5000);
+  assert.equal(quiz.phase, 'locked');
+  quiz.markCorrect();
+  quiz.start(6000, undefined, { readFirst: true });
+  assert.equal(quiz.winner, null);
+  quiz.close();
+  assert.equal(quiz.phase, 'result');
+  quiz.start(7000, undefined, { readFirst: true }); // unwritten, so nothing to read
+  assert.equal(quiz.phase, 'open');
+});
+
 test('a saved quiz comes back with a fresh turn', () => {
   const [quiz, ann] = setup('Ann');
   quiz.start(5000);
