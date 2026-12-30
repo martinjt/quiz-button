@@ -11,7 +11,7 @@ test('a pasted list: pipes, tabs, numbering, blank lines and no answer', () => {
 });
 
 test('CSV: header, quotes, commas, line breaks and the round column', () => {
-  assert.deepEqual(parseQuestions('\uFEFFQuestion,Answer\n"Who said ""Hi, there""?",Bob,Film,extra\n"Two\nlines",x\n', { csv: true }),
+  assert.deepEqual(parseQuestions('\uFEFFQuestion,Answer\n"Who said ""Hi, there""?",Bob,Film,,extra\n"Two\nlines",x\n', { csv: true }),
     [{ ...q('Who said "Hi, there"?', 'Bob'), round: 'Film' }, q('Two\nlines', 'x')]);
 });
 
@@ -21,4 +21,10 @@ test('rounds: headings in a list, or a third column', () => {
     { ...q('Who?', 'Picasso'), round: 'Art' }, { ...q('#1 hit of 1984?', 'Relax'), round: 'Art' },
   ]);
   assert.deepEqual(parseQuestions('question,answer,round\nWho?,Bob,Art', { csv: true }), [{ ...q('Who?', 'Bob'), round: 'Art' }]);
+});
+
+test('hints: a fourth column, with or without a round', () => {
+  const hinted = { ...q('Who?', 'Bob'), hint: 'Builder' };
+  assert.deepEqual(parseQuestions('Who? | Bob | | Builder\n# Art\nWho? | Bob | | Builder'), [hinted, { ...hinted, round: 'Art' }]);
+  assert.deepEqual(parseQuestions('question,answer,round,hint\nWho?,Bob,Art,Builder', { csv: true }), [{ ...hinted, round: 'Art' }]);
 });

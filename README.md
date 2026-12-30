@@ -113,7 +113,17 @@ Which planet is the largest? | Jupiter
 Who painted Guernica? | Pablo Picasso
 ```
 
-The question shows on the TV and on players' phones while it is being played. The answer is optional, and joins it on both once the question ends. CSV files use the first column for the question, the second for the answer and an optional third for the round. You can also skip the list and read your own out loud.
+The question shows on the TV and on players' phones while it is being played. The answer is optional, and joins it on both once the question ends. CSV files use the first column for the question, the second for the answer and an optional third for the round and an optional fourth for a hint. You can also skip the list and read your own out loud.
+
+### Hints
+
+A question can have a hint, which only the quiz master sees at first. Add it with the question, or as the fourth column of a list, leaving the round empty if you do not need one:
+
+```
+Which planet is the largest? | Jupiter | | It has a big red spot
+```
+
+While the buzzers are live, **Show hint** puts it on the TV and on players' phones until the question ends. It is not read out, and cannot be shown while someone is answering, as it would only help them.
 
 ## Joining late
 
