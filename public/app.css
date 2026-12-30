@@ -305,11 +305,16 @@ input::placeholder { color: #686c8a; }
 .list .away .avatar { opacity: .35; }
 .list .number { flex: none; min-width: 1.6rem; color: #555a7a; font-variant-numeric: tabular-nums; }
 #questions { max-height: 36rem; overflow-y: auto; margin-top: .75rem; }
-.round + .round { margin-top: 1.5rem; }
+.tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+.tab { display: inline-flex; align-items: center; gap: .5rem; max-width: 100%; min-height: 44px; padding: .4rem .9rem; border: 0; border-radius: 12px; background: #e4e7f6; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+.tab > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab[aria-selected=true] { background: var(--ink); color: #fff; }
+#clear > .row { margin: 1rem 0; }
 .round-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .round-head h3 { flex: 1 1 10rem; min-width: 0; font-size: 1.1rem; line-height: 1.2; font-weight: 800; overflow-wrap: anywhere; }
 .round-head small { display: block; font-size: .875rem; font-weight: 500; color: #555a7a; }
-.round-head .badge { margin-left: .5rem; padding: .1rem .5rem; border-radius: 99em; background: var(--blue); color: #fff; font-size: .8125rem; font-weight: 700; vertical-align: .1em; }
+.round-head .badge { margin-left: .5rem; }
+.badge { padding: .1rem .5rem; border-radius: 99em; background: var(--blue); color: #fff; font-size: .8125rem; font-weight: 700; vertical-align: .1em; }
 #add-round { margin: 1rem 0; }
 #add-round .pair { grid-template-columns: 1fr auto; }
 #add-round input { background: #eceef8; }

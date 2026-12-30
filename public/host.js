@@ -123,9 +123,11 @@ function questionRow(q, i, canStart) {
     button('step', '×', act('removeQuestion', { id: q.id }), { 'aria-label': `Delete: ${q.text}` }));
 }
 
+const isPlaying = (s, round) => s.rounds.length > 1 && round.id === s.roundId && s.phase !== 'lobby' && s.phase !== 'finished';
+
 function roundBlock(s, round, canStart) {
   const many = s.rounds.length > 1;
-  const playing = many && round.id === s.roundId && s.phase !== 'lobby' && s.phase !== 'finished';
+  const playing = isPlaying(s, round);
   const count = round.questions.length;
   const list = count > 0 && h('ol', { class: 'list' }, round.questions.map((q, i) => questionRow(q, i, canStart)));
   if (!many && !round.name) return list;
@@ -136,7 +138,7 @@ function roundBlock(s, round, canStart) {
   const remove = () => {
     if (!count || confirm(`Remove ${round.title} and its ${plural(count, 'question')}?`)) act('removeRound', { id: round.id })();
   };
-  return h('div', { class: 'round' },
+  return h('div', many ? { id: `round-${round.id}`, role: 'tabpanel', 'aria-labelledby': `tab-${round.id}` } : {},
     h('div', { class: 'round-head' },
       h('h3', {}, round.title, playing && h('span', { class: 'badge' }, 'Playing'), h('small', {}, `Round ${s.rounds.indexOf(round) + 1}, ${count ? plural(count, 'question') : 'no written questions'}`)),
       button('step wide', 'Rename', rename, { 'aria-label': `Rename ${round.title}` }),
@@ -145,8 +147,59 @@ function roundBlock(s, round, canStart) {
     list);
 }
 
+// ---- a tab for each round ----
+
+let rounds = [];
+let openRound; // the id of the round whose tab is open, which is where new questions go
+let lastPlayed;
+let wanted; // finds the round to open once the server has added it
+
+function roundTab(s, round) {
+  return h('button', { class: 'tab', type: 'button', role: 'tab', id: `tab-${round.id}`, 'aria-controls': `round-${round.id}`, onclick: () => showRound(round.id) },
+    h('span', {}, round.title), isPlaying(s, round) && h('span', { class: 'badge' }, 'Playing'));
+}
+
+function showRound(id) {
+  if (id !== openRound) $('questions').scrollTop = 0;
+  openRound = id;
+  for (const r of rounds) {
+    const open = r.id === id;
+    const tab = $(`tab-${r.id}`);
+    if (!tab) continue; // just one round, so no tabs
+    tab.setAttribute('aria-selected', open);
+    tab.tabIndex = open ? 0 : -1;
+    $(`round-${r.id}`).hidden = !open;
+  }
+  $('target').textContent = rounds.find((r) => r.id === id).title;
+}
+
+function chooseRound(s) {
+  const added = wanted && s.rounds.find(wanted);
+  const played = s.rounds.find((r) => isPlaying(s, r))?.id;
+  const moved = played && played !== lastPlayed;
+  const writing = $('q').value || $('a').value || $('list').value;
+  lastPlayed = played;
+  if (added) {
+    wanted = undefined;
+    return added.id;
+  }
+  // Follow the quiz, unless that would send a half-written question to another round.
+  if (!openRound || (moved && !writing)) return s.roundId;
+  if (s.rounds.some((r) => r.id === openRound)) return openRound;
+  const was = rounds.findIndex((r) => r.id === openRound); // it has been removed, so open its neighbour
+  return (s.rounds[was] ?? s.rounds.at(-1)).id;
+}
+
+$('round-tabs').addEventListener('keydown', (e) => {
+  const at = rounds.findIndex((r) => r.id === openRound);
+  const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: -1 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  showRound(rounds.at(to % rounds.length).id);
+  $(`tab-${openRound}`).focus();
+});
+
 let loaded; // how many questions the quiz has
-let roundCount;
 
 function render(s) {
   const total = allQuestions(s).length;
@@ -164,20 +217,18 @@ function render(s) {
     ? h('ul', { class: 'list' }, s.players.map(playerRow))
     : h('p', { class: 'hint' }, 'Nobody has joined yet. Put the TV view up so people can scan the code.'));
   const canStart = connected > 0 && s.phase !== 'open' && s.phase !== 'locked';
-  region($('questions'), [s.rounds, s.roundId, s.phase, canStart], () => [
-    ...s.rounds.map((r) => roundBlock(s, r, canStart)),
+  const many = s.rounds.length > 1;
+  $('round-tabs').hidden = $('add-to').hidden = !many;
+  region($('round-tabs'), s.rounds.map((r) => [r.id, r.title, isPlaying(s, r)]), () => many && s.rounds.map((r) => roundTab(s, r)));
+  region($('questions'), [s.rounds, s.roundId, s.phase, canStart], () => s.rounds.map((r) => roundBlock(s, r, canStart)));
+  const opening = chooseRound(s);
+  rounds = s.rounds;
+  showRound(opening);
+  region($('clear'), [s.rounds.length, total, s.phase], () =>
     total > 0 && h('div', { class: 'row' }, button('white', 'Remove all questions', () => {
       const what = s.rounds.length > 1 ? `all ${s.rounds.length} rounds and their questions` : `all ${total} questions`;
       if (confirm(`Remove ${what}?`)) act('clearQuestions')();
-    }, { disabled: s.phase === 'open' || s.phase === 'locked' })),
-  ]);
-  $('add-to').hidden = s.rounds.length < 2;
-  const target = $('target').value;
-  region($('target'), s.rounds.map((r) => [r.id, r.title]), () => s.rounds.map((r) => h('option', { value: r.id }, r.title)));
-  // Someone who has just added a round wants to fill it.
-  const grew = roundCount !== undefined && s.rounds.length > roundCount;
-  $('target').value = !grew && s.rounds.some((r) => r.id === target) ? target : s.rounds.at(-1).id;
-  roundCount = s.rounds.length;
+    }, { disabled: s.phase === 'open' || s.phase === 'locked' })));
   loaded = total;
   questions = allQuestions(s);
   if (document.activeElement !== $('theme')) $('theme').value = s.theme;
@@ -189,12 +240,16 @@ function render(s) {
 
 $('add-round').addEventListener('submit', (e) => {
   e.preventDefault();
-  if (socket.send({ type: 'addRound', name: $('round-name').value })) e.target.reset();
+  if (!socket.send({ type: 'addRound', name: $('round-name').value })) return;
+  // Someone who has just added a round wants to fill it.
+  const known = new Set(rounds.map((r) => r.id));
+  wanted = (r) => !known.has(r.id);
+  e.target.reset();
 });
 
 $('add').addEventListener('submit', (e) => {
   e.preventDefault();
-  if (!socket.send({ type: 'addQuestion', text: $('q').value, answer: $('a').value, roundId: $('target').value })) return;
+  if (!socket.send({ type: 'addQuestion', text: $('q').value, answer: $('a').value, roundId: openRound })) return;
   e.target.reset();
   $('q').focus();
 });
@@ -370,7 +425,9 @@ function addList(questions) {
   if (questions.length > room) {
     return showError(form, `A quiz holds ${MAX_QUESTIONS} questions. That list has ${questions.length} and there is room for ${room}.`);
   }
-  if (!socket.send({ type: 'addQuestions', questions, roundId: $('target').value })) return showError(form, 'Not connected. Try again in a moment.');
+  if (!socket.send({ type: 'addQuestions', questions, roundId: openRound })) return showError(form, 'Not connected. Try again in a moment.');
+  const heading = questions[0].round?.toLowerCase();
+  if (heading) wanted = (r) => r.title.toLowerCase() === heading;
   showError(form);
   $('list').value = '';
   countList();
