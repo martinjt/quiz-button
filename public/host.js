@@ -159,6 +159,11 @@ function render(s) {
   $('code').textContent = s.code;
   const connected = s.players.filter((p) => p.connected).length;
   region($('stage'), [s.phase, s.turn, s.asked, s.winner, s.question, s.answer, connected, s.round, s.rounds, s.nextRoundId, s.voice.choice, s.voice.tv], () => stage(s));
+  // Apart from the stage, so a late buzz never redraws a button being pressed.
+  $('buzz-panel').hidden = !s.leaderboard.length;
+  region($('buzz-list'), s.leaderboard, () => s.leaderboard.map((b, i) => h('li', {},
+    h('span', { class: 'number' }, String(i + 1)), avatar(b),
+    h('span', { class: 'name' }, b.name), h('strong', { class: 'buzz-time' }, seconds(b.ms)))));
   $('count').textContent = s.players.length || '';
   region($('players'), s.players, () => s.players.length
     ? h('ul', { class: 'list' }, s.players.map(playerRow))
