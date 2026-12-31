@@ -7,6 +7,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import { WebSocket } from 'ws';
 import { createAgent } from '../agent.js';
 import { Quiz } from '../quiz.js';
+import { createReader, linksIn } from '../reader.js';
 import { createSearch } from '../search.js';
 import { createApp } from '../server.js';
 
@@ -19,14 +20,14 @@ before(async () => {
   server = http.createServer(async (req, res) => {
     let raw = '';
     for await (const c of req) raw += c;
-    const request = { url: req.url, auth: req.headers.authorization, body: JSON.parse(raw) };
+    const request = { url: req.url, auth: req.headers.authorization, body: raw && JSON.parse(raw) };
     requests.push(request);
     let next = script.shift() ?? say('Done');
     if (typeof next === 'function') next = await next(request);
     const [status, body] = Array.isArray(next) ? next
       : [200, { model: 'm', choices: [{ message: next }], usage: { prompt_tokens: 60, completion_tokens: 40 } }];
     res.writeHead(status);
-    res.end(JSON.stringify(body));
+    res.end(Buffer.isBuffer(body) ? body : JSON.stringify(body));
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -149,6 +150,91 @@ test('searches the web, up to its limits', async () => {
   assert.deepEqual(one.results, [{ title: 'T', url: 'https://example.com', date: '2026-01-01', text: 'Facts' }]);
   assert.match(two.error, /did not work/);
   assert.match(three.error, /limit/);
+});
+
+const page = (content, extra) => [200, { data: { title: 'T', content, ...extra } }];
+const reading = (options) => createReader({ apiKey: 'jina-secret', url: `${baseUrl}/read`, imageUrl: `${baseUrl}/image`, ...options });
+
+test('reads long pages in parts or by what is in them, and only fetches them once', async () => {
+  const lines = Array.from({ length: 2000 }, (_, i) => `BASIL: Line number ${i}.`);
+  script = [
+    use(['read_page', { url: 'https://scripts.example/one' }], ['read_page', { url: 'https://scripts.example/one', part: 2 }],
+      ['read_page', { url: 'https://scripts.example/one', find: ['NUMBER 1500.', 'nothing'] }], ['read_page', { url: 'https://scripts.example/one', part: 99 }]),
+    page(lines.join('\n'), { links: { 'Episode two': 'https://scripts.example/two', Mail: 'mailto:x@example.com' } }),
+    use(['read_page', { url: 'http://www.scripts.example/two/' }]),
+    page('Two'), say('Read it'),
+  ];
+  const agent = make({ reader: reading() });
+  const quiz = newQuiz();
+  await agent.ask(quiz, 'Use https://scripts.example/one.');
+  const [first, second, found, past, two] = results(requests.at(-1));
+  assert.match(first.text, /^BASIL: Line number 0\.\n/);
+  assert.ok(first.text.length <= 12_000 && first.text.endsWith('.\n'));
+  assert.equal(second.text.split('\n')[0], lines[first.text.split('\n').length - 1]);
+  assert.ok(found.matches === 1 && found.text.length < 1500 && found.text.includes(lines[1500]));
+  assert.match(past.error, /has \d+ parts/);
+  assert.deepEqual(first.links, [{ text: 'Episode two', url: 'https://scripts.example/two' }]);
+  assert.equal(two.text, 'Two');
+  assert.deepEqual(requests.filter((r) => r.url === '/read').map((r) => [r.auth, r.body.url]),
+    [['Bearer jina-secret', 'https://scripts.example/one'], ['Bearer jina-secret', 'http://www.scripts.example/two/']]);
+  assert.equal(lastTurn(agent, quiz).changes, 'Read 2 pages');
+});
+
+test('only opens addresses it was given or has found', async () => {
+  const agent = make({ reader: reading(), search: async () => [{ url: 'https://found.example/a' }] });
+  const made = ['https://evil.example/?quiz=secret', 'https://found.example/a?x=secret', 'http://192.168.1.1/', 'file:///etc/passwd', 'https://user@given.example/page'];
+  script = [
+    use(...made.map((url) => ['read_page', { url }])),
+    use(['web_search', { query: 'x' }], ['read_page', { url: 'https://found.example/a' }]), page('Found'),
+    use(['read_page', { url: 'https://given.example/page' }]), page('Given'),
+  ];
+  await agent.ask(newQuiz(), 'Read given.example/page, please');
+  const found = results(requests.at(-1));
+  for (const { error } of found.slice(0, made.length)) assert.ok(error);
+  assert.deepEqual(requests.filter((r) => r.url === '/read').map((r) => r.body.url), ['https://found.example/a', 'https://given.example/page']);
+  assert.deepEqual(linksIn('See (https://a.example/b), www.c.example and https://d.example/e_(f)! Not e.g. this.'),
+    ['https://a.example/b', 'https://www.c.example', 'https://d.example/e_(f)']);
+});
+
+test('looks at pictures only if the model can, and does not keep them', async () => {
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100, 7)]);
+  const photo = 'https://pics.example/cat.png?size=2';
+  const content = `A ![Image 1: A cat](${photo}) here ![x](data:image/png;base64,AAAA)`;
+  script = [
+    use(['read_page', { url: 'https://pics.example' }]), page(content),
+    use(['view_picture', { url: photo }], ['view_picture', { url: photo }]), [200, jpeg], [200, { not: 'a picture' }],
+    say('A cat'),
+  ];
+  const agent = make({ reader: reading(), vision: true });
+  const quiz = newQuiz();
+  await agent.ask(quiz, 'Look at https://pics.example');
+  const { messages } = requests.at(-1).body;
+  const [read, seen, failed] = results(requests.at(-1));
+  assert.equal(read.text, 'A [picture 1] here');
+  assert.deepEqual(read.pictures, [{ picture: 1, about: 'A cat', url: photo }]);
+  assert.ok(seen.ok);
+  assert.match(failed.error, /could not be opened/);
+  assert.equal(messages.at(-1).role, 'user');
+  assert.equal(messages.at(-1).content[1].image_url.url, `data:image/jpeg;base64,${jpeg.toString('base64')}`);
+  assert.equal(new URL(requests.find((r) => r.url.startsWith('/image')).url, baseUrl).searchParams.get('url'), photo);
+  await agent.ask(quiz, 'And again?');
+  assert.doesNotMatch(JSON.stringify(requests.at(-1).body), /base64/);
+
+  script = [use(['read_page', { url: 'https://pics.example' }], ['view_picture', { url: photo }]), page(content)];
+  await make({ reader: reading() }).ask(newQuiz(), 'Look at https://pics.example');
+  const [blind, refused] = results(requests.at(-1));
+  assert.equal(blind.pictures, undefined);
+  assert.match(refused.error, /no such tool/);
+});
+
+test('reading pages has limits, and says when a page cannot be read', async () => {
+  const urls = ['a', 'b', 'c'].map((name) => `https://${name}.example/`);
+  script = [use(...urls.map((url) => ['read_page', { url }])), [403, { data: null, message: 'Blocked at 10.0.0.1' }], page('  ')];
+  await make({ reader: reading({ dailyPages: 2 }) }).ask(newQuiz(), urls.join(' '));
+  const [blocked, empty, over] = results(requests.at(-1));
+  assert.equal(blocked.error, 'That page could not be read. Try another one.');
+  assert.match(empty.error, /no text/);
+  assert.match(over.error, /limit/);
 });
 
 test('reports failures without giving away the reason or the key, and carries on after', async () => {

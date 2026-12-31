@@ -11,6 +11,7 @@ import { AVATARS } from './public/avatars.js';
 import { BUZZERS } from './public/buzzers.js';
 import { createMcp } from './mcp.js';
 import { Quiz, cleanText } from './quiz.js';
+import { createReader } from './reader.js';
 import { createSearch } from './search.js';
 import { DELIVERIES, PACES, RANDOM, cleanChoice, createVoice } from './voice.js';
 
@@ -88,7 +89,7 @@ async function readBytes(req, limit) {
   return Buffer.concat(chunks);
 }
 
-export function createApp({ dataDir, publicUrl = '', elevenLabs, llm, search, version = 'dev' } = {}) {
+export function createApp({ dataDir, publicUrl = '', elevenLabs, llm, search, reader, version = 'dev' } = {}) {
   const voice = elevenLabs?.apiKey ? createVoice({ ...elevenLabs, dir: dataDir && path.join(dataDir, 'audio') }) : undefined;
   const voiceErrors = new WeakMap(); // quiz -> the last thing that went wrong
   const audioJobs = new Map(); // quiz -> { done, total, failed, stopping } while making a batch
@@ -359,6 +360,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, llm, search, ve
   const agent = llm?.model ? createAgent({
     ...llm,
     search: search?.apiKey || search?.url ? createSearch(search) : undefined,
+    reader: reader?.apiKey || reader?.url ? createReader(reader) : undefined,
     dir: dataDir && path.join(dataDir, 'chats'),
     onEdit: changed,
     onUpdate: sendChat,
@@ -803,11 +805,18 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       apiKey: process.env.LLM_API_KEY,
       model: process.env.LLM_MODEL,
       dailyTokens: Number(process.env.LLM_DAILY_TOKENS) || undefined,
+      vision: process.env.LLM_VISION === 'true',
     },
     search: {
       url: process.env.SEARCH_URL || undefined,
       apiKey: process.env.SEARCH_API_KEY,
       dailySearches: Number(process.env.SEARCH_DAILY_LIMIT) || undefined,
+    },
+    reader: {
+      url: process.env.READER_URL || undefined,
+      apiKey: process.env.READER_API_KEY,
+      imageUrl: process.env.IMAGE_PROXY_URL || undefined,
+      dailyPages: Number(process.env.READER_DAILY_LIMIT) || undefined,
     },
   });
   app.server.listen(port, () => console.log(`Thingamaquiz is running on http://localhost:${port}`));
