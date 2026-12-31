@@ -150,6 +150,19 @@ Set `ELEVENLABS_API_KEY` and a **Question voice** panel appears on the quiz mast
 - Without that, the next question is still generated ahead of time so there is no pause. Replays are free, and clips are kept in `DATA_DIR` so they survive a restart. The oldest go once there are 1,000.
 - The site has no login, so anyone who can reach it can use the voice. `ELEVENLABS_DAILY_CHARACTERS` caps what that can cost you.
 
+## The quiz assistant
+
+Set `LLM_MODEL` and a **Quiz assistant** panel appears on the quiz master page. Ask it to write a quiz, add or reword questions, put them in a new order, or sum the quiz up. Changes appear in the question list as it makes them.
+
+- It works with any service that has an OpenAI-compatible chat completions API with tool calling: OpenAI itself, a proxy such as LiteLLM, or a model you run yourself with Ollama or vLLM. Set `LLM_BASE_URL` to its address, including `/v1`.
+- Each quiz has its own conversation. It is kept in `DATA_DIR`, so it survives a restart, and is deleted with the quiz. The model is sent the most recent part of it, along with the quiz as it is now.
+- Set `SEARCH_API_KEY` to let it search the web for facts, using Perplexity's Search API. To go through LiteLLM instead, set `SEARCH_URL` to its search endpoint, such as `https://litellm.example.com/v1/search/perplexity-search`, and `SEARCH_API_KEY` to your LiteLLM key. It can search up to 10 times for each request.
+- It all runs on the server. Browsers never see the keys, only what was said, and only the quiz master sees that.
+- It cannot run code, open web pages or read files. It has a fixed set of tools, in `tools.js` and `agent.js`, that search the web or edit the quiz it belongs to.
+- What you ask, and the quiz's questions and answers, go to the service you chose. Players' names, photos and scores do not. Searches go to the search service.
+- The site has no login, so anyone who can reach it can use the assistant. `LLM_DAILY_TOKENS` and `SEARCH_DAILY_LIMIT` cap what that can cost you. The counts start again if the server restarts, so set a spending limit with the provider too.
+- It can get facts wrong, so check the answers before you play.
+
 ## Writing quizzes with an AI agent
 
 The site is also an [MCP](https://modelcontextprotocol.io) server, at `/mcp`. An agent can create quizzes with rounds and questions, and edit them later. It cannot run a quiz or delete one.
@@ -191,6 +204,13 @@ Any host that runs a container and allows WebSockets will do. Put it behind http
 | `ELEVENLABS_API_KEY` | none | Turns on reading questions out |
 | `ELEVENLABS_DAILY_CHARACTERS` | `20000` | Most characters to send to ElevenLabs in a day |
 | `ELEVENLABS_MODEL` | `eleven_v4` | Speech model. Use a v3 or v4 model, as the deliveries rely on their audio tags |
+| `LLM_MODEL` | none | Turns on the quiz assistant, using this model |
+| `LLM_BASE_URL` | `https://api.openai.com/v1` | The OpenAI-compatible service to use |
+| `LLM_API_KEY` | none | Key for that service, if it needs one |
+| `LLM_DAILY_TOKENS` | `1000000` | Most tokens the assistant can use in a day, counting what it reads and writes |
+| `SEARCH_API_KEY` | none | Lets the assistant search the web |
+| `SEARCH_URL` | `https://api.perplexity.ai/search` | Full address of the search endpoint, which must use Perplexity's format. Setting it turns search on even without a key |
+| `SEARCH_DAILY_LIMIT` | `200` | Most web searches in a day |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | none | Sends OpenTelemetry traces here over OTLP/HTTP (usually port 4318) |
 | `DATA_DIR` | `./data`, or `/data` in Docker | Where running quizzes are saved so a restart does not lose them |
 

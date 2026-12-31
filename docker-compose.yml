@@ -11,6 +11,15 @@ services:
       ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
       ELEVENLABS_MODEL: ${ELEVENLABS_MODEL:-}
       ELEVENLABS_DAILY_CHARACTERS: ${ELEVENLABS_DAILY_CHARACTERS:-}
+      # Optional: the quiz assistant, using any OpenAI-compatible service.
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_DAILY_TOKENS: ${LLM_DAILY_TOKENS:-}
+      # Optional: lets the assistant search the web.
+      SEARCH_URL: ${SEARCH_URL:-}
+      SEARCH_API_KEY: ${SEARCH_API_KEY:-}
+      SEARCH_DAILY_LIMIT: ${SEARCH_DAILY_LIMIT:-}
     volumes:
       - quiz-data:/data
 

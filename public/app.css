@@ -336,10 +336,21 @@ input::placeholder { color: #686c8a; }
 #import { margin-top: 1rem; border-radius: 16px; background: #f4f5fc; padding: 0 1rem; }
 #import summary { padding: .8rem 0; font-weight: 700; cursor: pointer; }
 #import form { padding-bottom: 1rem; }
-#import textarea { width: 100%; font: inherit; color: var(--ink); background: #fff; border: 1px solid #9ba0c0; border-radius: 12px; padding: .8rem 1rem; resize: vertical; display: block; }
-#import textarea::placeholder { color: #686c8a; }
+#import textarea, #ask textarea { width: 100%; font: inherit; color: var(--ink); background: #fff; border: 1px solid #9ba0c0; border-radius: 12px; padding: .8rem 1rem; resize: vertical; display: block; }
+#import textarea::placeholder, #ask textarea::placeholder { color: #686c8a; }
 #import .hint, #import .row { margin-top: .6rem; }
 #import .white { background: #e4e7f6; }
+#assistant summary { cursor: pointer; }
+#assistant summary h2 { display: inline; }
+#assistant > :not(summary) { margin-top: .75rem; }
+#chat { max-height: 26rem; overflow-y: auto; display: flex; flex-direction: column; gap: .6rem; }
+#chat p { max-width: 90%; padding: .6rem .9rem; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#chat .said { align-self: flex-end; background: var(--ink); color: #fff; }
+#chat .reply { align-self: flex-start; background: #eceef8; }
+#chat .failed { color: #a31606; font-weight: 600; }
+#chat .did { padding: 0 .9rem; font-size: .875rem; color: #555a7a; }
+#chat-status { font-weight: 600; }
+#ask .row { margin-top: .75rem; }
 .asked .name { color: #555a7a; }
 .step { min-height: 44px; min-width: 44px; padding: 0; background: #e4e7f6; color: var(--ink); }
 .step.wide { padding: 0 .9rem; }
@@ -363,7 +374,7 @@ select { width: 100%; min-height: 48px; font: inherit; font-weight: 600; color: 
 .panel > .hint + .btn { margin-top: .75rem; }
 .warn { margin-top: .5rem; color: #a31606; font-weight: 600; font-size: .9375rem; }
 .column { display: contents; }
-#questions-panel { order: 1; }
+#assistant-panel, #questions-panel { order: 1; }
 #voice-panel { order: 2; }
 #share-panel { order: 3; }
 @media (min-width: 60rem) {

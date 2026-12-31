@@ -3,7 +3,7 @@ ENV NODE_ENV=production DATA_DIR=/data PORT=3000
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
-COPY server.js mcp.js quiz.js voice.js telemetry.js ./
+COPY server.js agent.js mcp.js quiz.js search.js tools.js voice.js telemetry.js ./
 COPY public ./public
 RUN mkdir /data && chown node:node /data
 USER node

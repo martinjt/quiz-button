@@ -5,8 +5,8 @@ import { toNodeHandler } from '@modelcontextprotocol/node';
 import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
 import { SpanStatusCode, trace } from '@opentelemetry/api';
 import * as z from 'zod';
-import { THEMES } from './public/themes.js';
-import { MAX_QUESTIONS, MAX_ROUNDS, cleanText } from './quiz.js';
+import { MAX_QUESTIONS, MAX_ROUNDS } from './quiz.js';
+import { EDIT_TOOLS, adds, checkRoom, fill, questions, readOnly, roundName, roundView, theme, title } from './tools.js';
 
 const MAX_BODY_BYTES = 512 * 1024; // room for a full quiz
 const tracer = trace.getTracer('quiz');
@@ -18,35 +18,12 @@ Give the user the hostUrl of a quiz you create: it is how they run it, and anyon
 A quiz is deleted after 48 hours without activity (see expiresAt), so tell the user if they are planning further ahead. Any edit restarts the clock.
 Edits show up straight away, even while the quiz is being played. An edit to the question on screen only shows the next time it is played.`;
 
-// Too long is refused rather than cut short, so nothing goes missing unnoticed.
-const words = (max) => z.string().min(1).max(max).refine((s) => cleanText(s, max), 'Must contain some text');
 const code = z.string().regex(/^[A-Za-z]{4}$/).describe('The four-letter quiz code');
 const token = z.string().describe('The token create_quiz returned with the code');
-const title = words(60);
-const theme = z.enum(Object.keys(THEMES)).describe('How the TV looks');
-const roundName = words(40);
-const roundId = z.string().describe('A round id from get_quiz');
-const position = z.int().min(1).describe('Where it goes, counting from 1. Past the end means last');
-const answer = z.string().max(200);
-const question = z.object({
-  question: words(300),
-  answer: answer.optional().describe('Shown once the question ends'),
-});
-const questions = z.array(question).max(MAX_QUESTIONS);
-
-const readOnly = { readOnlyHint: true, openWorldHint: false };
-const adds = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
-const changes = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
 
 export function createMcp({ version, publicUrl, quizzes, createQuiz, sameKey, edited, expiresAt }) {
   // ---- what the agent sees ----
 
-  const roundView = (quiz, round) => ({
-    id: round.id,
-    position: quiz.rounds.indexOf(round) + 1,
-    name: quiz.roundTitle(round),
-    questions: round.questions.map((q) => ({ id: q.id, question: q.text, answer: q.answer, asked: q.asked })),
-  });
   const summary = (quiz) => ({
     code: quiz.code,
     title: quiz.title,
@@ -65,8 +42,6 @@ export function createMcp({ version, publicUrl, quizzes, createQuiz, sameKey, ed
     rounds: quiz.rounds.map((r) => roundView(quiz, r)),
   });
 
-  // ---- finding things, with errors that say what to do next ----
-
   // The same answer either way, so it does not reveal which codes are in use.
   const findQuiz = (args) => {
     const quiz = quizzes.get(args.code.toUpperCase());
@@ -74,25 +49,6 @@ export function createMcp({ version, publicUrl, quizzes, createQuiz, sameKey, ed
       throw new Error('There is no quiz with that code and token. Check both. It may also have expired.');
     }
     return quiz;
-  };
-  const findRound = (quiz, id) => {
-    const round = quiz.rounds.find((r) => r.id === id);
-    if (!round) throw new Error(`There is no round with the id ${id}. get_quiz shows the ids.`);
-    return round;
-  };
-  const roundOf = (quiz, id) => {
-    const round = quiz.rounds.find((r) => r.questions.some((q) => q.id === id));
-    if (!round) throw new Error(`There is no question with the id ${id}. get_quiz shows the ids.`);
-    return round;
-  };
-  // Checked before anything changes, so a refused edit is not half made.
-  const checkRoom = (already, adding) => {
-    if (already + adding > MAX_QUESTIONS) {
-      throw new Error(`A quiz can have ${MAX_QUESTIONS} questions. This one has ${already}, so ${adding} more will not fit. Nothing was changed.`);
-    }
-  };
-  const fill = (quiz, round, list = []) => {
-    for (const q of list) quiz.addQuestion(q.question, q.answer, round.id);
   };
 
   function build({ requestInfo }) {
@@ -144,97 +100,14 @@ export function createMcp({ version, publicUrl, quizzes, createQuiz, sameKey, ed
       return { token: quiz.hostKey, ...fullView(quiz, baseUrl) };
     });
 
-    tool('update_quiz', 'Changes the title or TV theme of a quiz.', changes, { code, token, title: title.optional(), theme: theme.optional() }, (args) => {
-      const quiz = findQuiz(args);
-      if (args.title) quiz.setTitle(args.title);
-      quiz.setTheme(args.theme);
-      edited(quiz);
-      return summary(quiz);
-    });
-
-    tool('add_round', 'Adds a round to a quiz, with its questions if you have them.', adds, {
-      code, token, name: roundName, questions: questions.optional(), position: position.optional(),
-    }, (args) => {
-      const quiz = findQuiz(args);
-      checkRoom(quiz.allQuestions.length, args.questions?.length ?? 0);
-      // A new quiz holds one blank round, there to be used first.
-      const [first] = quiz.rounds;
-      const blank = quiz.rounds.length === 1 && quiz.phase === 'lobby' && !first.name && !first.questions.length;
-      if (blank) quiz.renameRound(first.id, args.name);
-      const round = blank ? first : quiz.addRound(args.name);
-      if (!round) throw new Error(`A quiz can have ${MAX_ROUNDS} rounds, and this one is full.`);
-      fill(quiz, round, args.questions);
-      if (args.position) quiz.moveRound(round.id, args.position);
-      edited(quiz);
-      return { code: quiz.code, round: roundView(quiz, round) };
-    });
-
-    tool('update_round', 'Renames a round or moves it to another place in the running order.', changes, {
-      code, token, roundId, name: roundName.optional(), position: position.optional(),
-    }, (args) => {
-      const quiz = findQuiz(args);
-      const round = findRound(quiz, args.roundId);
-      if (args.name) quiz.renameRound(round.id, args.name);
-      if (args.position) quiz.moveRound(round.id, args.position);
-      edited(quiz);
-      return { code: quiz.code, rounds: quiz.rounds.map(({ id }, i) => ({ id, position: i + 1, name: quiz.roundTitle(quiz.rounds[i]) })) };
-    });
-
-    tool('remove_round', 'Removes a round and all its questions. This cannot be undone.', changes, { code, token, roundId }, (args) => {
-      const quiz = findQuiz(args);
-      const round = findRound(quiz, args.roundId);
-      quiz.removeRound(round.id);
-      if (quiz.rounds.includes(round)) {
-        throw new Error(quiz.rounds.length === 1
-          ? 'A quiz needs at least one round. Add another first, or change this one.'
-          : 'That round is being played, so it cannot be removed.');
-      }
-      edited(quiz);
-      return summary(quiz);
-    });
-
-    tool('add_questions', 'Adds questions to a round.', adds, {
-      code, token, roundId, questions: questions.min(1), position: position.optional().describe('Where the first one goes in the round, counting from 1. The end if left out'),
-    }, (args) => {
-      const quiz = findQuiz(args);
-      const round = findRound(quiz, args.roundId);
-      checkRoom(quiz.allQuestions.length, args.questions.length);
-      const before = round.questions.length;
-      fill(quiz, round, args.questions);
-      if (args.position) {
-        round.questions.slice(before).forEach((q, i) => quiz.moveQuestion(q.id, round.id, args.position + i));
-      }
-      edited(quiz);
-      return { code: quiz.code, round: roundView(quiz, round) };
-    });
-
-    tool('update_question', 'Changes the wording or answer of a question, or moves it within its round or to another round.', changes, {
-      code,
-      token,
-      questionId: z.string().describe('A question id from get_quiz'),
-      question: words(300).optional(),
-      answer: answer.optional().describe('Empty removes the answer'),
-      roundId: roundId.optional().describe('The round to move it to'),
-      position: position.optional(),
-    }, (args) => {
-      const quiz = findQuiz(args);
-      const from = roundOf(quiz, args.questionId);
-      const to = args.roundId ? findRound(quiz, args.roundId) : from;
-      quiz.editQuestion(args.questionId, { text: args.question, answer: args.answer });
-      if (to !== from || args.position) quiz.moveQuestion(args.questionId, to.id, args.position);
-      edited(quiz);
-      return { code: quiz.code, round: roundView(quiz, to) };
-    });
-
-    tool('remove_questions', 'Removes questions from a quiz. This cannot be undone.', changes, {
-      code, token, questionIds: z.array(z.string()).min(1).max(MAX_QUESTIONS).describe('Question ids from get_quiz'),
-    }, (args) => {
-      const quiz = findQuiz(args);
-      for (const id of args.questionIds) roundOf(quiz, id); // all of them, or none
-      for (const id of args.questionIds) quiz.removeQuestion(id);
-      edited(quiz);
-      return summary(quiz);
-    });
+    for (const { name, description, annotations, input, run } of EDIT_TOOLS) {
+      tool(name, description, annotations, { code, token, ...input }, (args) => {
+        const quiz = findQuiz(args);
+        const result = run(quiz, args);
+        edited(quiz);
+        return result ? { code: quiz.code, ...result } : summary(quiz);
+      });
+    }
 
     return server;
   }
