@@ -30,7 +30,7 @@ function stage(s) {
   const next = playing.questions.find((q) => !q.asked);
   const listDone = playing.questions.length > 0 && !next;
   const upNext = next
-    ? [h('p', { class: 'kicker' }, `Up next: ${playing.questions.indexOf(next) + 1} of ${playing.questions.length}`), h('p', { class: 'stage-question' }, next.text), next.answer && h('p', { class: 'answer' }, `Answer: ${next.answer}`)]
+    ? [h('p', { class: 'kicker' }, `Up next: ${playing.questions.indexOf(next) + 1} of ${playing.questions.length}`), h('p', { class: 'stage-question' }, next.text), next.answer && h('p', { class: 'answer' }, `Answer: ${next.answer}`), next.hint && h('p', { class: 'answer' }, `Hint: ${next.hint}`)]
     : [h('p', { class: 'stage-question' }, !listDone ? 'Read out a question, then start the buzzers.'
       : many ? 'That was the last question in this round.'
       : 'That was the last question on your list. Finish the quiz, or read out one more.')];
@@ -38,6 +38,7 @@ function stage(s) {
     h('p', { class: 'kicker' }, many ? `${s.round.title}, question ${s.round.asked}` : `Question ${s.round.asked}`),
     s.question && h('p', { class: 'stage-question' }, s.question),
     s.answer && h('p', { class: 'answer' }, `Answer: ${s.answer}`),
+    s.hint && h('p', { class: 'answer' }, `${s.hinted ? 'Hint, now showing' : 'Hint'}: ${s.hint}`),
   ];
   const startButton = (style, label) => button(style, label, act('start'), { disabled: !connected });
   const waiting = !connected && h('p', { class: 'hint' }, 'Waiting for someone to join.');
@@ -61,7 +62,7 @@ function stage(s) {
     case 'open':
       return [
         h('h2', {}, 'Buzzers are live'), ...question,
-        h('div', { class: 'row' }, again, button('white', 'Nobody knows it', act('close'))),
+        h('div', { class: 'row' }, s.hint && !s.hinted && button('white', 'Show hint', act('hint')), again, button('white', 'Nobody knows it', act('close'))),
       ];
     case 'locked':
       return [
@@ -125,15 +126,17 @@ function playerRow(p) {
 function questionRow(q, i, canStart) {
   return h('li', { class: q.asked ? 'asked' : '' },
     h('span', { class: 'number' }, String(i + 1)),
-    h('span', { class: 'name' }, q.text, q.answer && h('small', {}, q.answer), h('small', { id: `note-${q.id}`, class: 'audio-note' })),
+    h('span', { class: 'name' }, q.text, q.answer && h('small', {}, q.answer), q.hint && h('small', {}, `Hint: ${q.hint}`), h('small', { id: `note-${q.id}`, class: 'audio-note' })),
     h('span', { id: `audio-${q.id}`, class: 'audio' }),
     button('step wide', q.asked ? 'Ask again' : 'Start', act('start', { id: q.id }), { disabled: !canStart, 'aria-label': `Start: ${q.text}` }),
     button('step', '×', act('removeQuestion', { id: q.id }), { 'aria-label': `Delete: ${q.text}` }));
 }
 
+const isPlaying = (s, round) => s.rounds.length > 1 && round.id === s.roundId && s.phase !== 'lobby' && s.phase !== 'finished';
+
 function roundBlock(s, round, canStart) {
   const many = s.rounds.length > 1;
-  const playing = many && round.id === s.roundId && s.phase !== 'lobby' && s.phase !== 'finished';
+  const playing = isPlaying(s, round);
   const count = round.questions.length;
   const list = count > 0 && h('ol', { class: 'list' }, round.questions.map((q, i) => questionRow(q, i, canStart)));
   if (!many && !round.name) return list;
@@ -144,7 +147,7 @@ function roundBlock(s, round, canStart) {
   const remove = () => {
     if (!count || confirm(`Remove ${round.title} and its ${plural(count, 'question')}?`)) act('removeRound', { id: round.id })();
   };
-  return h('div', { class: 'round' },
+  return h('div', many ? { id: `round-${round.id}`, role: 'tabpanel', 'aria-labelledby': `tab-${round.id}` } : {},
     h('div', { class: 'round-head' },
       h('h3', {}, round.title, playing && h('span', { class: 'badge' }, 'Playing'), h('small', {}, `Round ${s.rounds.indexOf(round) + 1}, ${count ? plural(count, 'question') : 'no written questions'}`)),
       button('step wide', 'Rename', rename, { 'aria-label': `Rename ${round.title}` }),
@@ -153,8 +156,59 @@ function roundBlock(s, round, canStart) {
     list);
 }
 
+// ---- a tab for each round ----
+
+let rounds = [];
+let openRound; // the id of the round whose tab is open, which is where new questions go
+let lastPlayed;
+let wanted; // finds the round to open once the server has added it
+
+function roundTab(s, round) {
+  return h('button', { class: 'tab', type: 'button', role: 'tab', id: `tab-${round.id}`, 'aria-controls': `round-${round.id}`, onclick: () => showRound(round.id) },
+    h('span', {}, round.title), isPlaying(s, round) && h('span', { class: 'badge' }, 'Playing'));
+}
+
+function showRound(id) {
+  if (id !== openRound) $('questions').scrollTop = 0;
+  openRound = id;
+  for (const r of rounds) {
+    const open = r.id === id;
+    const tab = $(`tab-${r.id}`);
+    if (!tab) continue; // just one round, so no tabs
+    tab.setAttribute('aria-selected', open);
+    tab.tabIndex = open ? 0 : -1;
+    $(`round-${r.id}`).hidden = !open;
+  }
+  $('target').textContent = rounds.find((r) => r.id === id).title;
+}
+
+function chooseRound(s) {
+  const added = wanted && s.rounds.find(wanted);
+  const played = s.rounds.find((r) => isPlaying(s, r))?.id;
+  const moved = played && played !== lastPlayed;
+  const writing = $('q').value || $('a').value || $('hint').value || $('list').value;
+  lastPlayed = played;
+  if (added) {
+    wanted = undefined;
+    return added.id;
+  }
+  // Follow the quiz, unless that would send a half-written question to another round.
+  if (!openRound || (moved && !writing)) return s.roundId;
+  if (s.rounds.some((r) => r.id === openRound)) return openRound;
+  const was = rounds.findIndex((r) => r.id === openRound); // it has been removed, so open its neighbour
+  return (s.rounds[was] ?? s.rounds.at(-1)).id;
+}
+
+$('round-tabs').addEventListener('keydown', (e) => {
+  const at = rounds.findIndex((r) => r.id === openRound);
+  const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: -1 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  showRound(rounds.at(to % rounds.length).id);
+  $(`tab-${openRound}`).focus();
+});
+
 let loaded; // how many questions the quiz has
-let roundCount;
 
 function render(s) {
   const total = allQuestions(s).length;
@@ -166,26 +220,24 @@ function render(s) {
   $('title').textContent = s.title;
   $('code').textContent = s.code;
   const connected = s.players.filter((p) => p.connected).length;
-  region($('stage'), [s.phase, s.turn, s.asked, s.winner, s.question, s.answer, connected, s.round, s.rounds, s.nextRoundId, s.voice.choice, s.voice.tv], () => stage(s));
+  region($('stage'), [s.phase, s.turn, s.asked, s.winner, s.question, s.answer, s.hint, s.hinted, connected, s.round, s.rounds, s.nextRoundId, s.voice.choice, s.voice.tv], () => stage(s));
   $('count').textContent = s.players.length || '';
   region($('players'), s.players, () => s.players.length
     ? h('ul', { class: 'list' }, s.players.map(playerRow))
     : h('p', { class: 'hint' }, 'Nobody has joined yet. Put the TV view up so people can scan the code.'));
   const canStart = connected > 0 && !busy(s);
-  region($('questions'), [s.rounds, s.roundId, s.phase, canStart], () => [
-    ...s.rounds.map((r) => roundBlock(s, r, canStart)),
+  const many = s.rounds.length > 1;
+  $('round-tabs').hidden = $('add-to').hidden = !many;
+  region($('round-tabs'), s.rounds.map((r) => [r.id, r.title, isPlaying(s, r)]), () => many && s.rounds.map((r) => roundTab(s, r)));
+  region($('questions'), [s.rounds, s.roundId, s.phase, canStart], () => s.rounds.map((r) => roundBlock(s, r, canStart)));
+  const opening = chooseRound(s);
+  rounds = s.rounds;
+  showRound(opening);
+  region($('clear'), [s.rounds.length, total, s.phase], () =>
     total > 0 && h('div', { class: 'row' }, button('white', 'Remove all questions', () => {
       const what = s.rounds.length > 1 ? `all ${s.rounds.length} rounds and their questions` : `all ${total} questions`;
       if (confirm(`Remove ${what}?`)) act('clearQuestions')();
-    }, { disabled: busy(s) })),
-  ]);
-  $('add-to').hidden = s.rounds.length < 2;
-  const target = $('target').value;
-  region($('target'), s.rounds.map((r) => [r.id, r.title]), () => s.rounds.map((r) => h('option', { value: r.id }, r.title)));
-  // Someone who has just added a round wants to fill it.
-  const grew = roundCount !== undefined && s.rounds.length > roundCount;
-  $('target').value = !grew && s.rounds.some((r) => r.id === target) ? target : s.rounds.at(-1).id;
-  roundCount = s.rounds.length;
+    }, { disabled: busy(s) })));
   loaded = total;
   questions = allQuestions(s);
   if (document.activeElement !== $('theme')) $('theme').value = s.theme;
@@ -197,12 +249,16 @@ function render(s) {
 
 $('add-round').addEventListener('submit', (e) => {
   e.preventDefault();
-  if (socket.send({ type: 'addRound', name: $('round-name').value })) e.target.reset();
+  if (!socket.send({ type: 'addRound', name: $('round-name').value })) return;
+  // Someone who has just added a round wants to fill it.
+  const known = new Set(rounds.map((r) => r.id));
+  wanted = (r) => !known.has(r.id);
+  e.target.reset();
 });
 
 $('add').addEventListener('submit', (e) => {
   e.preventDefault();
-  if (!socket.send({ type: 'addQuestion', text: $('q').value, answer: $('a').value, roundId: $('target').value })) return;
+  if (!socket.send({ type: 'addQuestion', text: $('q').value, answer: $('a').value, hint: $('hint').value, roundId: openRound })) return;
   e.target.reset();
   $('q').focus();
 });
@@ -378,7 +434,9 @@ function addList(questions) {
   if (questions.length > room) {
     return showError(form, `A quiz holds ${MAX_QUESTIONS} questions. That list has ${questions.length} and there is room for ${room}.`);
   }
-  if (!socket.send({ type: 'addQuestions', questions, roundId: $('target').value })) return showError(form, 'Not connected. Try again in a moment.');
+  if (!socket.send({ type: 'addQuestions', questions, roundId: openRound })) return showError(form, 'Not connected. Try again in a moment.');
+  const heading = questions[0].round?.toLowerCase();
+  if (heading) wanted = (r) => r.title.toLowerCase() === heading;
   showError(form);
   $('list').value = '';
   countList();

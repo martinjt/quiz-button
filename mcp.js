@@ -12,6 +12,7 @@ const MAX_BODY_BYTES = 512 * 1024; // room for a full quiz
 const tracer = trace.getTracer('quiz');
 
 const INSTRUCTIONS = `Prepares quizzes for a live quiz buzzer. A quiz has rounds, and each round has questions with answers.
+A question can also have a hint. The quiz master decides during the question whether to show it to everyone, so do not give the answer away in it.
 Create a whole quiz in one go with create_quiz. It returns a code and a token. Keep both: every other tool needs them, and the token cannot be recovered.
 To edit a quiz, call get_quiz first for the ids of its rounds and questions. For a quiz made on the website, the user can find both in their quiz master link, which ends /host/CODE#TOKEN.
 Give the user the hostUrl of a quiz you create: it is how they run it, and anyone who has it controls the quiz, so do not share it, or the token, more widely.
@@ -28,9 +29,11 @@ const roundName = words(40);
 const roundId = z.string().describe('A round id from get_quiz');
 const position = z.int().min(1).describe('Where it goes, counting from 1. Past the end means last');
 const answer = z.string().max(200);
+const hint = z.string().max(200);
 const question = z.object({
   question: words(300),
   answer: answer.optional().describe('Shown once the question ends'),
+  hint: hint.optional().describe('Only the quiz master sees it unless they choose to show it during the question'),
 });
 const questions = z.array(question).max(MAX_QUESTIONS);
 
@@ -45,7 +48,7 @@ export function createMcp({ version, publicUrl, quizzes, createQuiz, sameKey, ed
     id: round.id,
     position: quiz.rounds.indexOf(round) + 1,
     name: quiz.roundTitle(round),
-    questions: round.questions.map((q) => ({ id: q.id, question: q.text, answer: q.answer, asked: q.asked })),
+    questions: round.questions.map((q) => ({ id: q.id, question: q.text, answer: q.answer, hint: q.hint ?? '', asked: q.asked })),
   });
   const summary = (quiz) => ({
     code: quiz.code,
@@ -92,7 +95,7 @@ export function createMcp({ version, publicUrl, quizzes, createQuiz, sameKey, ed
     }
   };
   const fill = (quiz, round, list = []) => {
-    for (const q of list) quiz.addQuestion(q.question, q.answer, round.id);
+    for (const q of list) quiz.addQuestion(q.question, q.answer, round.id, q.hint);
   };
 
   function build({ requestInfo }) {
@@ -120,7 +123,7 @@ export function createMcp({ version, publicUrl, quizzes, createQuiz, sameKey, ed
         }));
     };
 
-    tool('get_quiz', 'Shows a quiz with all its rounds, questions, answers, ids and links.', readOnly, { code, token },
+    tool('get_quiz', 'Shows a quiz with all its rounds, questions, answers, hints, ids and links.', readOnly, { code, token },
       (args) => fullView(findQuiz(args), baseUrl));
 
     tool('create_quiz', `Creates a quiz with its rounds and questions, up to ${MAX_ROUNDS} rounds and ${MAX_QUESTIONS} questions in all. Returns its code, the token needed to edit it, and the links to run, show and join it.`, adds, {
@@ -208,19 +211,20 @@ export function createMcp({ version, publicUrl, quizzes, createQuiz, sameKey, ed
       return { code: quiz.code, round: roundView(quiz, round) };
     });
 
-    tool('update_question', 'Changes the wording or answer of a question, or moves it within its round or to another round.', changes, {
+    tool('update_question', 'Changes the wording, answer or hint of a question, or moves it within its round or to another round.', changes, {
       code,
       token,
       questionId: z.string().describe('A question id from get_quiz'),
       question: words(300).optional(),
       answer: answer.optional().describe('Empty removes the answer'),
+      hint: hint.optional().describe('Empty removes the hint'),
       roundId: roundId.optional().describe('The round to move it to'),
       position: position.optional(),
     }, (args) => {
       const quiz = findQuiz(args);
       const from = roundOf(quiz, args.questionId);
       const to = args.roundId ? findRound(quiz, args.roundId) : from;
-      quiz.editQuestion(args.questionId, { text: args.question, answer: args.answer });
+      quiz.editQuestion(args.questionId, { text: args.question, answer: args.answer, hint: args.hint });
       if (to !== from || args.position) quiz.moveQuestion(args.questionId, to.id, args.position);
       edited(quiz);
       return { code: quiz.code, round: roundView(quiz, to) };

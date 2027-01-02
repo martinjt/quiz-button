@@ -203,7 +203,7 @@ const asking = (s) => s.phase === 'reading' || s.phase === 'open';
 // Only what each screen shows, so someone joining does not replay an animation.
 function shownData(s) {
   if (s.phase === 'intro') return [s.phase, s.round];
-  if (asking(s)) return ['asking', s.asked, s.question]; // stays put as the buzzers open
+  if (asking(s)) return ['asking', s.asked, s.question, s.hint]; // stays put as the buzzers open
   if (s.phase === 'locked') return [s.phase, s.turn, s.winner, s.question];
   const { theme, ...rest } = s; // changing the theme only changes colours and decorations
   return rest;
@@ -237,9 +237,10 @@ function screen(s) {
   }
   if (asking(s)) {
     return [
-      h('div', { class: 'tv-ask' },
+      h('div', { class: `tv-ask${s.hint ? ' hinted' : ''}` },
         h('p', { class: 'tv-label' }, questionLabel(s)),
-        s.question ? questionText(s.question) : h('p', { class: 'tv-shout' }, 'Buzz now!')),
+        s.question ? questionText(s.question) : h('p', { class: 'tv-shout' }, 'Buzz now!'),
+        s.hint && h('p', { class: 'tv-hint' }, h('strong', {}, 'Hint: '), s.hint)),
       corner(),
     ];
   }

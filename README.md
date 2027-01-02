@@ -113,7 +113,17 @@ Which planet is the largest? | Jupiter
 Who painted Guernica? | Pablo Picasso
 ```
 
-The question shows on the TV and on players' phones while it is being played. The answer is optional, and joins it on both once the question ends. CSV files use the first column for the question, the second for the answer and an optional third for the round. You can also skip the list and read your own out loud.
+The question shows on the TV and on players' phones while it is being played. The answer is optional, and joins it on both once the question ends. CSV files use the first column for the question, the second for the answer and an optional third for the round and an optional fourth for a hint. You can also skip the list and read your own out loud.
+
+### Hints
+
+A question can have a hint, which only the quiz master sees at first. Add it with the question, or as the fourth column of a list, leaving the round empty if you do not need one:
+
+```
+Which planet is the largest? | Jupiter | | It has a big red spot
+```
+
+While the buzzers are live, **Show hint** puts it on the TV and on players' phones until the question ends. It is not read out, and cannot be shown while someone is answering, as it would only help them.
 
 ## Joining late
 
@@ -123,6 +133,7 @@ Players can join at any point until the quiz ends. The TV keeps the QR code and 
 
 A quiz can have up to 30 rounds, made by loading a list with headings or with **Add a round**. A round does not need written questions.
 
+- Each round has its own tab on the quiz master page. New questions go in the round whose tab is open, and the tabs follow the quiz as you play.
 - **Start round** introduces it on the TV by name. Then start its questions one at a time.
 - **Finish round** shows who won the round, with the points each player gained next to their running total.
 - You can start any round out of order, or play one again. Overall scores always carry on.

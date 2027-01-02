@@ -19,6 +19,42 @@ test('the first buzz wins', () => {
   assert.equal(quiz.winner.ms, 300);
 });
 
+test('a hint stays with the quiz master until it is shown, then until the question ends', () => {
+  const [quiz, ann] = setup('Ann', 'Bob');
+  quiz.addQuestions([{ text: 'Q', answer: 'A', hint: ' H ' }, { text: 'Q2' }]);
+  const hints = () => ['host', 'tv', 'player'].map((role) => quiz.view(role, { playerId: ann.id, isConnected: everyone }).hint);
+  quiz.showHint(); // nothing to show yet
+  quiz.start(0);
+  assert.deepEqual(hints(), ['H', '', '']);
+  quiz.buzz(ann.id, quiz.turn, 5, 0);
+  quiz.settle(quiz.turn);
+  quiz.showHint(); // not while Ann is answering
+  assert.deepEqual(hints(), ['H', '', '']);
+  quiz.markWrong(10, everyone);
+  quiz.showHint();
+  assert.deepEqual(hints(), ['H', 'H', 'H']);
+  quiz.close();
+  assert.deepEqual(hints(), ['H', '', '']);
+  quiz.start(20);
+  quiz.showHint(); // this one has none
+  assert.deepEqual(hints(), ['', '', '']);
+  assert.equal(quiz.view('host', { isConnected: everyone }).hinted, false);
+});
+
+test('a question saved before there were hints still plays', () => {
+  const [old] = setup('Ann');
+  old.addQuestion('Q', 'A');
+  old.start(0);
+  const data = JSON.parse(JSON.stringify(old));
+  for (const q of [data.current, data.rounds[0].questions[0]]) { delete q.hint; delete q.hinted; }
+  const quiz = Quiz.from(data, 0);
+  quiz.showHint();
+  assert.equal(quiz.view('host', { isConnected: everyone }).hint, '');
+  quiz.close();
+  quiz.start(0, quiz.allQuestions[0].id);
+  assert.equal(quiz.view('host', { isConnected: everyone }).hint, '');
+});
+
 test('a faster player on a slower network still wins', () => {
   const [quiz, ann, bob] = setup('Ann', 'Bob');
   quiz.start(0);

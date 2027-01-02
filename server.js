@@ -418,13 +418,14 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
       case 'addRound': quiz.addRound(msg.name); break;
       case 'renameRound': quiz.renameRound(msg.id, msg.name); break;
       case 'removeRound': quiz.removeRound(msg.id); break;
+      case 'hint': quiz.showHint(); break;
       case 'correct': quiz.markCorrect(); break;
       case 'wrong': quiz.markWrong(now(), isConnected); break;
       case 'close': quiz.close(); break;
       case 'finish': quiz.finish(); break;
       case 'restart': quiz.restart(); break;
       case 'score': quiz.adjustScore(msg.id, msg.delta); break;
-      case 'addQuestion': quiz.addQuestion(msg.text, msg.answer, msg.roundId); break;
+      case 'addQuestion': quiz.addQuestion(msg.text, msg.answer, msg.roundId, msg.hint); break;
       case 'addQuestions': quiz.addQuestions(msg.questions, msg.roundId); break;
       case 'clearQuestions': quiz.clearQuestions(); break;
       case 'removeQuestion': quiz.removeQuestion(msg.id); break;
@@ -686,7 +687,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
     return broadcast(quiz);
   }
 
-  const MESSAGES = new Set(['hello', 'sound', 'said', 'openBuzzers', 'buzz', 'buzzer', 'voices', 'sample', 'replay', 'start', 'voice', 'theme',
+  const MESSAGES = new Set(['hello', 'sound', 'said', 'openBuzzers', 'buzz', 'buzzer', 'voices', 'sample', 'replay', 'start', 'voice', 'theme', 'hint',
     'correct', 'wrong', 'close', 'finish', 'restart', 'score', 'addQuestion', 'addQuestions', 'clearQuestions',
     'removeQuestion', 'removePlayer', 'makeAudio', 'makeAllAudio', 'stopAudio',
     'startRound', 'finishRound', 'addRound', 'renameRound', 'removeRound']);
