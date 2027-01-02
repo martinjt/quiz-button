@@ -19,6 +19,23 @@
 <main class="host-main">
 <div class="column">
   <section id="stage" class="stage" aria-live="polite"></section>
+  <section class="panel" id="assistant-panel" hidden>
+    <details id="assistant" open>
+      <summary><h2>Quiz assistant</h2></summary>
+      <p class="hint" id="chat-hint">Ask it to write a quiz, change or reorder questions, or sum the quiz up. It remembers what you have said about this quiz.</p>
+      <div id="chat" tabindex="0" role="log" aria-label="Conversation with the quiz assistant" hidden></div>
+      <p id="chat-status" role="status" hidden></p>
+      <form id="ask">
+        <label for="request">What would you like?</label>
+        <textarea id="request" rows="3" maxlength="4000" placeholder="Write three rounds for a family Christmas quiz" required></textarea>
+        <p class="error" role="alert" hidden></p>
+        <div class="row">
+          <button class="btn yellow" id="ask-button">Ask</button>
+          <button class="btn white" type="button" id="ask-stop" hidden>Stop</button>
+        </div>
+      </form>
+    </details>
+  </section>
   <section class="panel" id="questions-panel">
     <h2>Questions</h2>
     <p class="hint">Optional. Load them here to show them on the TV, or leave this empty and read your own out loud.</p>

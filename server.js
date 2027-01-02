@@ -6,10 +6,13 @@ import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { SpanStatusCode, trace } from '@opentelemetry/api';
 import { WebSocketServer } from 'ws';
+import { createAgent } from './agent.js';
 import { AVATARS } from './public/avatars.js';
 import { BUZZERS } from './public/buzzers.js';
 import { createMcp } from './mcp.js';
 import { Quiz, cleanText } from './quiz.js';
+import { createReader } from './reader.js';
+import { createSearch } from './search.js';
 import { DELIVERIES, PACES, RANDOM, cleanChoice, createVoice } from './voice.js';
 
 const MAX_QUIZZES = 2000;
@@ -90,7 +93,7 @@ async function readBytes(req, limit) {
   return Buffer.concat(chunks);
 }
 
-export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev' } = {}) {
+export function createApp({ dataDir, publicUrl = '', elevenLabs, llm, search, reader, version = 'dev' } = {}) {
   const voice = elevenLabs?.apiKey ? createVoice({ ...elevenLabs, dir: dataDir && path.join(dataDir, 'audio') }) : undefined;
   const voiceErrors = new WeakMap(); // quiz -> the last thing that went wrong
   const audioJobs = new Map(); // quiz -> { done, total, failed, stopping } while making a batch
@@ -178,7 +181,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
     for (const ws of room(quiz.code)) {
       const view = ws.role === 'player'
         ? quiz.view('player', { playerId: ws.playerId, isConnected })
-        : (shared[ws.role] ??= { ...quiz.view(ws.role, { isConnected }), voice: voiceView(quiz, ws.role) });
+        : (shared[ws.role] ??= { ...quiz.view(ws.role, { isConnected }), voice: voiceView(quiz, ws.role), ...(ws.role === 'host' && { assistant: Boolean(agent) }) });
       send(ws, { type: 'state', state: view });
     }
   }
@@ -388,6 +391,25 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
     send(ws, { type: 'sample', id });
   }
 
+  // ---- the quiz assistant ----
+
+  const agent = llm?.model ? createAgent({
+    ...llm,
+    search: search?.apiKey || search?.url ? createSearch(search) : undefined,
+    reader: createReader(reader),
+    dir: dataDir && path.join(dataDir, 'chats'),
+    onEdit: changed,
+    onUpdate: sendChat,
+    onDone: prepareNext, // once at the end, so audio is not made for every draft
+  }) : undefined;
+  agent?.load([...quizzes.keys()]);
+
+  // Only for the quiz master, as it is full of answers.
+  function sendChat(quiz) {
+    const chat = agent.view(quiz);
+    for (const ws of room(quiz.code)) if (ws.role === 'host') send(ws, { type: 'chat', chat });
+  }
+
   // ---- game actions ----
 
   function handleBuzz(quiz, ws, turn) {
@@ -408,6 +430,12 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
     if (msg.type === 'sample') return void (voice && quiz.voice && sendSample(quiz, ws));
     if (msg.type === 'replay') return void readOut(quiz, { replay: true });
     if (['makeAudio', 'makeAllAudio', 'stopAudio'].includes(msg.type)) return void handleAudio(quiz, msg);
+    if (msg.type === 'stopAgent') return void agent?.stop(quiz);
+    if (msg.type === 'askAgent') {
+      quiz.updatedAt = Date.now();
+      saveSoon();
+      return void agent?.ask(quiz, msg.text);
+    }
     const askedBefore = quiz.asked;
     const isConnected = (id) => connectionsOf(quiz, id).length > 0;
     switch (msg.type) {
@@ -459,6 +487,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
     quizzes.delete(quiz.code);
     for (const p of quiz.players) dropPhoto(p.photo);
     if (audioJobs.has(quiz)) audioJobs.get(quiz).stopping = true;
+    agent?.drop(quiz);
     const connected = room(quiz.code);
     sockets.delete(quiz.code);
     for (const ws of connected) {
@@ -685,12 +714,14 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
     if (ws.role === 'player') ws.playerId = quiz.playerByToken(ws.token)?.id;
     if (!sockets.has(quiz.code)) sockets.set(quiz.code, new Set());
     room(quiz.code).add(ws);
-    return broadcast(quiz);
+    broadcast(quiz);
+    if (agent && ws.role === 'host') send(ws, { type: 'chat', chat: agent.view(quiz) });
+    return undefined;
   }
 
   const MESSAGES = new Set(['hello', 'sound', 'said', 'openBuzzers', 'buzz', 'buzzer', 'voices', 'sample', 'replay', 'start', 'voice', 'theme', 'hint',
     'correct', 'wrong', 'close', 'finish', 'restart', 'score', 'addQuestion', 'addQuestions', 'clearQuestions',
-    'removeQuestion', 'removePlayer', 'makeAudio', 'makeAllAudio', 'stopAudio',
+    'removeQuestion', 'removePlayer', 'makeAudio', 'makeAllAudio', 'stopAudio', 'askAgent', 'stopAgent',
     'startRound', 'finishRound', 'addRound', 'renameRound', 'removeRound']);
 
   // One span per message. Names, questions and keys are never recorded.
@@ -784,6 +815,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
     clearInterval(sweeper);
     for (const timer of audioTimers.values()) clearTimeout(timer);
     for (const job of audioJobs.values()) job.stopping = true;
+    agent?.close();
     save();
     mcp.close();
     for (const ws of wss.clients) ws.close(1001);
@@ -810,6 +842,22 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       apiKey: process.env.ELEVENLABS_API_KEY,
       model: process.env.ELEVENLABS_MODEL || undefined,
       dailyCharacters: Number(process.env.ELEVENLABS_DAILY_CHARACTERS) || undefined,
+    },
+    llm: {
+      baseUrl: process.env.LLM_BASE_URL || undefined,
+      apiKey: process.env.LLM_API_KEY,
+      model: process.env.LLM_MODEL,
+      dailyTokens: Number(process.env.LLM_DAILY_TOKENS) || undefined,
+      vision: process.env.LLM_VISION === 'true',
+    },
+    search: {
+      url: process.env.SEARCH_URL || undefined,
+      apiKey: process.env.SEARCH_API_KEY,
+      dailySearches: Number(process.env.SEARCH_DAILY_LIMIT) || undefined,
+    },
+    reader: {
+      dailyPages: Number(process.env.READER_DAILY_LIMIT) || undefined,
+      allowPrivate: process.env.READER_ALLOW_PRIVATE === 'true',
     },
   });
   app.server.listen(port, () => console.log(`Thingamaquiz is running on http://localhost:${port}`));

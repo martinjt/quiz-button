@@ -214,7 +214,8 @@ function render(s) {
   const total = allQuestions(s).length;
   // Also covers a link opened on another device.
   if (loaded === undefined) rememberQuiz({ code, hostKey, title: s.title });
-  if (loaded === undefined && total) $('import').open = false;
+  if (loaded === undefined && total) $('import').open = $('assistant').open = false;
+  $('assistant-panel').hidden = !s.assistant;
   document.body.dataset.phase = s.phase === 'result' && !s.winner ? 'nobody' : s.phase;
   document.title = `${s.title}: quiz master`;
   $('title').textContent = s.title;
@@ -320,6 +321,7 @@ function renderVoice(next) {
 }
 
 function onMessage(msg) {
+  if (msg.type === 'chat') return renderChat(msg.chat);
   if (msg.type === 'audio') {
     voice.audio = msg.audio;
     voice.error = msg.audio?.error ?? '';
@@ -429,6 +431,44 @@ function audioBar() {
     }),
   ];
 }
+
+// ---- the quiz assistant ----
+
+function renderChat({ turns, status }) {
+  const log = $('chat');
+  // Leaves the page where it is for anyone reading back.
+  const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 40;
+  log.hidden = !turns.length;
+  $('chat-hint').hidden = turns.length > 0;
+  region(log, turns, () => turns.flatMap((t) => [
+    h('p', { class: 'said' }, t.text),
+    t.reply && h('p', { class: 'reply' }, t.reply),
+    t.error && h('p', { class: 'reply failed' }, t.error),
+    t.changes && h('p', { class: 'did' }, t.changes),
+  ]));
+  if (atEnd) log.scrollTop = log.scrollHeight;
+  const busy = status !== null;
+  $('chat-status').hidden = $('ask-stop').hidden = !busy;
+  $('chat-status').textContent = status ?? '';
+  $('ask-button').disabled = busy;
+}
+
+$('ask').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = $('request').value.trim();
+  if (!text || $('ask-button').disabled) return;
+  if (!socket.send({ type: 'askAgent', text })) return showError(e.target, 'Not connected. Try again in a moment.');
+  showError(e.target);
+  $('ask-button').disabled = true; // until the server says it has finished
+  $('chat').scrollTop = $('chat').scrollHeight;
+  e.target.reset();
+});
+$('request').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+  e.preventDefault();
+  $('ask').requestSubmit();
+});
+$('ask-stop').addEventListener('click', act('stopAgent'));
 
 // ---- loading a list ----
 
