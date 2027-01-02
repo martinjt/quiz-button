@@ -30,7 +30,7 @@ export class Quiz {
     // A quiz always has at least one round. With only one, rounds stay out of sight.
     this.rounds = [newRound()]; // { id, name, asked, questions: [{ id, text, answer, hint, asked }] }
     this.roundId = this.rounds[0].id; // the round being played
-    this.phase = 'lobby'; // lobby | intro | open | locked | result | roundEnd | finished
+    this.phase = 'lobby'; // lobby | intro | reading | open | locked | result | roundEnd | finished
     this.turn = 0; // goes up every time buzzers open, so stale buzzes can be ignored
     this.asked = 0;
     this.current = null; // { text, answer, hint, hinted }, hinted once everyone can see the hint
@@ -144,7 +144,7 @@ export class Quiz {
 
   // A question is being played, so nothing else may start.
   get busy() {
-    return this.phase === 'open' || this.phase === 'locked';
+    return ['reading', 'open', 'locked'].includes(this.phase);
   }
 
   roundTitle(round) {
@@ -276,8 +276,9 @@ export class Quiz {
   // ---- a question ----
 
   // Starts the given question, else the next unasked one, else an unwritten
-  // question the quiz master is reading out loud.
-  start(now, questionId) {
+  // question the quiz master is reading out loud. With `readFirst`, a written
+  // question is read out before the buzzers open.
+  start(now, questionId, { readFirst = false } = {}) {
     if (this.busy) return;
     const question = questionId
       ? this.allQuestions.find((q) => q.id === questionId)
@@ -292,7 +293,14 @@ export class Quiz {
     this.current = { text: question?.text ?? '', answer: question?.answer ?? '', hint: question?.hint ?? '', hinted: false };
     this.asked += 1;
     this.lockedOut = [];
-    this.open(now);
+    this.winner = null;
+    this.buzzes = [];
+    if (readFirst && question) this.phase = 'reading';
+    else this.open(now);
+  }
+
+  finishReading(now) {
+    if (this.phase === 'reading') this.open(now);
   }
 
   // Shows the hint to everyone, for the rest of the question. Not while someone
@@ -360,7 +368,7 @@ export class Quiz {
 
   // Ends the question with nobody scoring.
   close() {
-    if (this.phase !== 'open' && this.phase !== 'locked') return;
+    if (!this.busy) return;
     this.phase = 'result';
     this.winner = null;
     this.lockedOut = [];
@@ -465,7 +473,8 @@ export class Quiz {
     // Saved before buzzers had sounds, or with one that has since been dropped.
     for (const p of quiz.players) if (!buzzerById(p.buzzer)) p.buzzer = quiz.spareBuzzer();
     // The clock restarted with the process, so a live question begins again.
-    if (quiz.phase === 'open') quiz.open(now);
+    // Nothing is reading it out any more, so one of those opens too.
+    if (quiz.phase === 'open' || quiz.phase === 'reading') quiz.open(now);
     return quiz;
   }
 }
