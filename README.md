@@ -133,6 +133,7 @@ Players can join at any point until the quiz ends. The TV keeps the QR code and 
 
 A quiz can have up to 30 rounds, made by loading a list with headings or with **Add a round**. A round does not need written questions.
 
+- Each round has its own tab on the quiz master page. New questions go in the round whose tab is open, and the tabs follow the quiz as you play.
 - **Start round** introduces it on the TV by name. Then start its questions one at a time.
 - **Finish round** shows who won the round, with the points each player gained next to their running total.
 - You can start any round out of order, or play one again. Overall scores always carry on.
