@@ -82,6 +82,9 @@ test('a whole question, end to end, surviving a restart', async () => {
   ann.send({ type: 'buzz', turn });
   assert.equal((await tv.until((s) => s.phase === 'locked')).winner.buzzer, first);
   assert.equal((await bob.until((s) => s.phase === 'locked')).me.won, false);
+  bob.send({ type: 'buzz', turn });
+  assert.equal((await bob.until((s) => s.buzz)).buzz.place, 2);
+  assert.deepEqual((await tv.until((s) => s.leaderboard?.length === 2)).leaderboard.map((b) => b.name), ['Ann', 'Bob']);
   host.send({ type: 'correct' });
   await ann.until((s) => s.phase === 'result' && s.me.score === 1);
 

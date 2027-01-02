@@ -262,7 +262,7 @@ input::placeholder { color: #686c8a; }
 }
 [data-look=open], [data-look=pressed] { --bg: var(--yellow); --fg: var(--ink); }
 [data-look=won] { --bg: var(--green); }
-[data-look=out] { --bg: var(--ink); }
+[data-look=out], [data-look=late] { --bg: var(--ink); }
 [data-look=out] .buzzer { opacity: .45; }
 
 @media (orientation: landscape) and (max-height: 30rem) {
@@ -306,6 +306,7 @@ input::placeholder { color: #686c8a; }
 .list strong { min-width: 1.6rem; text-align: center; font-variant-numeric: tabular-nums; }
 .list .away .avatar { opacity: .35; }
 .list .number { flex: none; min-width: 1.6rem; color: #555a7a; font-variant-numeric: tabular-nums; }
+.list .buzz-time { flex: none; }
 #questions { max-height: 36rem; overflow-y: auto; margin-top: .75rem; }
 .tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
 .tab { display: inline-flex; align-items: center; gap: .5rem; max-width: 100%; min-height: 44px; padding: .4rem .9rem; border: 0; border-radius: 12px; background: #e4e7f6; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation; }
@@ -452,6 +453,8 @@ select { width: 100%; min-height: 48px; font: inherit; font-weight: 600; color: 
 .scores .name { flex: 1; min-width: 0; line-height: 1.1; }
 .scores .gained { color: var(--yellow); }
 .scores strong { font-variant-numeric: tabular-nums; }
+.tv-buzzed { grid-template-columns: 1.3fr 1fr; }
+.scores .more { font-size: 3.2vh; }
 #sound { position: fixed; left: 5vw; top: 3vh; font: inherit; font-weight: 700; color: inherit; background: var(--bg); border: 2px solid currentColor; border-radius: 1.4vh; padding: .8vh 2vh; cursor: pointer; }
 
 /* Behind the text, so names and answers stay readable. */

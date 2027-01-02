@@ -394,6 +394,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
     const arrived = now();
     if (!quiz.buzz(ws.playerId, turn, arrived, ws.rtt)) return;
     send(ws, { type: 'buzzed', turn });
+    if (quiz.phase === 'locked') return void changed(quiz); // too late to win, but on the leaderboard
     if (quiz.buzzes.length > 1) return; // the first buzz already set the timer
     const waitingOn = [...room(quiz.code)].filter((s) => s.role === 'player' && quiz.canBuzz(s.playerId));
     setTimeout(() => {
@@ -433,7 +434,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, version = 'dev'
         const theirs = connectionsOf(quiz, msg.id);
         for (const s of theirs) s.playerId = undefined;
         dropPhoto(quiz.players.find((p) => p.id === msg.id)?.photo);
-        quiz.removePlayer(msg.id, isConnected);
+        quiz.removePlayer(msg.id, now(), isConnected);
         break;
       }
       default: return undefined;

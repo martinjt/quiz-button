@@ -1,7 +1,7 @@
 import { AVATARS } from './avatars.js';
 import { BUZZERS, buzzerById, createBuzzerPlayer } from './buzzers.js';
 import { createCelebrations } from './celebrate.js';
-import { $, appUrl, avatar, codeFromPath, connect, h, keepAwake, plural, post, region, seconds, showError } from './common.js';
+import { $, appUrl, avatar, codeFromPath, connect, h, keepAwake, ordinal, plural, post, region, seconds, showError } from './common.js';
 
 const code = codeFromPath();
 const buzzer = $('buzzer');
@@ -182,6 +182,9 @@ function look() {
   if (phase === 'open' && pressedTurn === state.turn) return ['pressed', 'Buzzed!', 'Checking who was fastest…'];
   if (phase === 'open') return ['open', 'Go!', 'Hit the button if you know it.'];
   if (phase === 'locked' && me.won) return ['won', 'You’re first!', `Say your answer. You buzzed in ${seconds(winner.ms)}.`];
+  if (phase === 'locked' && state.buzz) return ['out', `You were ${ordinal(state.buzz.place)}`, `You buzzed in ${seconds(state.buzz.ms)}. ${winner.name} got there first, in ${seconds(winner.ms)}.`];
+  if (phase === 'locked' && pressedTurn === state.turn) return ['out', 'Buzzed!', `${winner.name} got there first.`];
+  if (phase === 'locked' && state.canBuzz) return ['late', `${winner.name} got there first`, 'You can still buzz to see how fast you were.'];
   if (phase === 'locked') return ['out', `${winner.name} got there first`, 'Stay ready in case they get it wrong.'];
   if (phase === 'result' && me.won) return ['won', 'Correct!', `You have ${points}.`];
   if (phase === 'result') return ['wait', winner ? `${winner.name} got it` : 'Nobody got that one', 'Next question coming up.'];
@@ -231,7 +234,7 @@ function render() {
   $('photo-change').textContent = state.me.photo || state.me.avatar ? 'Change' : 'Add picture';
   $('me-picture').disabled = state.phase === 'open';
   $('score').textContent = plural(state.me.score, 'point');
-  buzzer.disabled = name !== 'open';
+  buzzer.disabled = name !== 'open' && name !== 'late';
   $('change-buzzer').textContent = `Buzzer: ${buzzerById(state.me.buzzer)?.name ?? 'none'}`;
   $('change-buzzer').disabled = name === 'open' || name === 'pressed';
 }
@@ -242,7 +245,7 @@ const socket = connect({ role: 'player', code }, {
     const justWon = next.phase === 'locked' && next.me?.won && state?.phase !== 'locked';
     const changed = state && state.phase !== next.phase;
     // The server is the authority: after a reconnect it knows whether we buzzed.
-    if (next.phase === 'open' && next.canBuzz) pressedTurn = 0;
+    if (next.canBuzz) pressedTurn = 0;
     else if (next.phase === 'open' && !next.lockedOut) pressedTurn = next.turn;
     state = next;
     render();
@@ -264,7 +267,7 @@ const socket = connect({ role: 'player', code }, {
 });
 
 function buzz() {
-  if (!state?.me || state.phase !== 'open' || state.lockedOut || pressedTurn === state.turn) return;
+  if (!state?.me || !state.canBuzz || pressedTurn === state.turn) return;
   if (!socket.send({ type: 'buzz', turn: state.turn })) return;
   pressedTurn = state.turn;
   navigator.vibrate?.(30);

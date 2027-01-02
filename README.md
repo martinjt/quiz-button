@@ -9,7 +9,7 @@ A live quiz buzzer. Phones are the buttons, the TV shows who was fastest, and yo
 1. Open the site and choose **Create quiz**. You land on the quiz master page. Your browser remembers the quiz, so the home page lists it under **Your quizzes**. To run it from another device, keep the quiz master link.
 2. Put the TV view up with **Cast to TV** or **Open TV view**. It shows a QR code and a four-letter code.
 3. Players scan the code, type a name, take a photo or pick an avatar if they like, choose a buzzer noise and get a big button. A cookie remembers them, so a refresh or a locked phone does not lose their place or score. Tapping their name between questions changes it.
-4. Press **Start question**. Every button goes live and the fastest player gets to answer.
+4. Press **Start question**. Every button goes live and the fastest player gets to answer. Everyone else can still buzz, and the TV and quiz master page list who buzzed and how fast.
 5. Mark it **Correct** (one point) or **Wrong** (that player sits out and the buzzers reopen for everyone else).
 
 While a question is live, the TV shows it with everyone playing along the bottom.
@@ -23,7 +23,7 @@ The background colour tells the room what is happening.
 <table>
   <tr>
     <td align="center" width="50%"><img src="docs/screenshots/tv-lobby.png" alt="TV lobby with a large QR code and the names of players who have joined"><br>Waiting for players</td>
-    <td align="center" width="50%"><img src="docs/screenshots/tv-buzzed.png" alt="TV showing the photo and name of the player who buzzed first"><br>Someone buzzed</td>
+    <td align="center" width="50%"><img src="docs/screenshots/tv-buzzed.png" alt="TV showing who buzzed first, next to a leaderboard of everyone who has buzzed and their times"><br>Someone buzzed</td>
   </tr>
 </table>
 
@@ -77,7 +77,7 @@ Starting the next question clears the screen at once. Devices set to reduce moti
     <td align="center" width="20%"><img src="docs/screenshots/player-waiting.png" alt="Phone with a grey button waiting for a question"><br>Waiting</td>
     <td align="center" width="20%"><img src="docs/screenshots/player-live.png" alt="Phone with a live red button"><br>Live</td>
     <td align="center" width="20%"><img src="docs/screenshots/player-first.png" alt="Phone telling the player they were first"><br>First</td>
-    <td align="center" width="20%"><img src="docs/screenshots/player-beaten.png" alt="Phone telling the player someone else was first"><br>Beaten to it</td>
+    <td align="center" width="20%"><img src="docs/screenshots/player-beaten.png" alt="Phone telling the player they were third and how fast they were"><br>Beaten to it</td>
   </tr>
 </table>
 
@@ -228,7 +228,9 @@ git push origin v1.0.0
 
 ## Who counts as fastest
 
-Ranking by which message arrives first would favour whoever has the best wifi. Instead the server measures each phone's round trip and subtracts it (up to 250 ms), so players are compared on reaction time. After the first buzz it waits only as long as a faster one could still be on its way.
+Ranking by which message arrives first would favour whoever has the best wifi. Instead the server measures each phone's round trip and subtracts it (up to 250 ms), so players are compared on reaction time. After the first buzz it waits only as long as a faster one could still be on its way. Buzzes after that go on the leaderboard but cannot change who won.
+
+Times are shown to four decimal places. They are estimates, since the network delay varies by more than the last few digits.
 
 ## No authentication
 

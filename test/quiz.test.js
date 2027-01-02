@@ -65,6 +65,36 @@ test('a faster player on a slower network still wins', () => {
   assert.equal(quiz.winner.name, 'Bob');
 });
 
+test('buzzing after the winner joins the leaderboard without changing who won', () => {
+  const [quiz, ann, bob, cat, dan] = setup('Ann', 'Bob', 'Cat', 'Dan');
+  const view = (player) => quiz.view('player', { playerId: player.id, isConnected: everyone });
+  quiz.start(0);
+  quiz.buzz(ann.id, quiz.turn, 412.3456, 0);
+  assert.deepEqual(quiz.leaderboard(), []); // nothing shows until the winner is settled
+  quiz.settle(quiz.turn);
+  assert.equal(quiz.winner.ms, 412.3); // 0.4123s
+  assert.ok(view(bob).canBuzz);
+  assert.ok(quiz.buzz(bob.id, quiz.turn, 900, 0));
+  assert.ok(quiz.buzz(cat.id, quiz.turn, 910, 100)); // reacted in 810
+  assert.ok(quiz.buzz(dan.id, quiz.turn, 600, 250)); // reacted in 350, but too late to win
+  assert.equal(quiz.buzz(bob.id, quiz.turn, 950, 0), false);
+  assert.equal(quiz.winner.id, ann.id);
+  assert.deepEqual(quiz.view('tv', { isConnected: everyone }).leaderboard.map((b) => [b.name, b.ms]),
+    [['Ann', 412.3], ['Dan', 350], ['Cat', 810], ['Bob', 900]]);
+  assert.deepEqual(view(cat).buzz, { place: 3, ms: 810 });
+
+  // After a restart there is no clock left to time a late buzz with.
+  const copy = Quiz.from(JSON.parse(JSON.stringify(quiz)), 5);
+  assert.equal(copy.leaderboard().length, 4);
+  copy.buzzes.pop();
+  assert.equal(copy.canBuzz(dan.id), false);
+
+  quiz.markWrong(1000, everyone);
+  assert.deepEqual(quiz.leaderboard(), []);
+  assert.equal(quiz.buzz(ann.id, quiz.turn, 1100, 0), false);
+  assert.ok(quiz.buzz(bob.id, quiz.turn, 1100, 0));
+});
+
 test('network credit is capped', () => {
   const [quiz, ann] = setup('Ann');
   quiz.start(0);
@@ -159,7 +189,7 @@ test('removing the player who is answering frees up the question', () => {
   quiz.start(0);
   quiz.buzz(ann.id, quiz.turn, 5, 0);
   quiz.settle(quiz.turn);
-  quiz.removePlayer(ann.id, everyone);
+  quiz.removePlayer(ann.id, 10, everyone);
   assert.equal(quiz.phase, 'open');
 });
 
@@ -271,7 +301,7 @@ test('each buzzer belongs to one player', () => {
   quiz.buzz(ann.id, quiz.turn, 5, 0);
   quiz.settle(quiz.turn);
   assert.equal(quiz.view('tv', { isConnected: everyone }).winner.buzzer, spare);
-  quiz.removePlayer(ann.id, everyone);
+  quiz.removePlayer(ann.id, 10, everyone);
   assert.equal(quiz.chooseBuzzer(bob.id, spare), true);
 });
 
@@ -311,4 +341,23 @@ test('players can join at any point in the game', () => {
   quiz.finishRound();
   joinLate('roundEnd');
   assert.equal(dan.score, 1);
+});
+
+test('a question is read out, hinted at, then buzzed for by latecomers too', () => {
+  const [quiz, ann, bob] = setup('Ann', 'Bob');
+  quiz.addQuestion('Largest planet?', 'Jupiter', quiz.roundId, 'Gas giant');
+  quiz.start(0, undefined, { readFirst: true });
+  quiz.showHint(); // the buzzers are not open yet
+  assert.equal(quiz.phase, 'reading');
+  assert.equal(quiz.view('tv', { isConnected: everyone }).hint, '');
+  quiz.finishReading(1000);
+  quiz.showHint();
+  assert.equal(quiz.view('tv', { isConnected: everyone }).hint, 'Gas giant');
+  assert.ok(quiz.buzz(ann.id, quiz.turn, 1300, 0));
+  quiz.settle(quiz.turn);
+  assert.ok(quiz.buzz(bob.id, quiz.turn, 1900, 0));
+  assert.deepEqual(quiz.leaderboard().map((b) => [b.name, b.ms]), [['Ann', 300], ['Bob', 900]]);
+  const tv = quiz.view('tv', { isConnected: everyone });
+  assert.equal(tv.hint, 'Gas giant');
+  assert.equal(tv.leaderboard.length, 2);
 });

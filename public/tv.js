@@ -146,6 +146,16 @@ function scores(players, max, { gained = false } = {}) {
       gained && p.roundScore > 0 && h('span', { class: 'gained' }, `+${p.roundScore}`), h('strong', {}, String(p.score)))));
 }
 
+// Everyone who has buzzed, fastest first, growing as more people do.
+function buzzTimes(leaderboard, max = 6) {
+  const extra = leaderboard.length - max;
+  return [
+    ...leaderboard.slice(0, max).map((b) =>
+      h('li', { vars: { c: b.colour } }, avatar(b), h('span', { class: 'name' }, b.name), h('strong', {}, seconds(b.ms)))),
+    extra > 0 && h('li', { class: 'more' }, `and ${extra} more`),
+  ];
+}
+
 function lobby(s) {
   const extra = s.players.length - 18;
   return h('div', { class: 'tv-lobby' },
@@ -246,10 +256,12 @@ function screen(s) {
   }
   if (s.phase === 'locked') {
     return [
-      h('div', { class: 'tv-centre' },
-        h('div', { class: 'tv-first' }, avatar(s.winner), h('p', { class: 'tv-label' }, `First in ${seconds(s.winner.ms)}`)),
-        bigName(s.winner.name),
-        s.question && h('p', { class: 'tv-note' }, s.question)),
+      h('div', { class: 'tv-split tv-buzzed' },
+        h('div', {},
+          h('div', { class: 'tv-first' }, avatar(s.winner), h('p', { class: 'tv-label' }, `First in ${seconds(s.winner.ms)}`)),
+          bigName(s.winner.name),
+          s.question && h('p', { class: 'tv-note' }, s.question)),
+        h('ol', { id: 'leaderboard', class: 'scores' })),
       corner('foot'),
     ];
   }
@@ -292,6 +304,8 @@ const socket = connect(hello, {
     document.title = s.title;
     region($('decor'), s.theme, () => decor(s.theme));
     region($('screen'), shownData(s), () => screen(s));
+    // Drawn separately, so a late buzz does not replay the winner's entrance.
+    if (s.phase === 'locked') region($('leaderboard'), s.leaderboard, () => buzzTimes(s.leaderboard));
     fitName();
     const everyone = asking(s) ? [...s.players].sort((a, b) => a.name.localeCompare(b.name)) : [];
     const size = crowdSize(everyone.length);

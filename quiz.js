@@ -19,6 +19,7 @@ export const cleanText = (value, max) =>
 
 const newId = () => randomBytes(6).toString('base64url');
 const newRound = (name = '') => ({ id: newId(), name: cleanText(name, 40), asked: 0, questions: [] });
+const tenths = (ms) => Math.round(ms * 10) / 10; // shown as seconds to four decimal places
 const compensation = (rtt) => Math.min(Math.max(rtt || 0, 0), MAX_COMPENSATION_MS);
 
 export class Quiz {
@@ -36,7 +37,7 @@ export class Quiz {
     this.current = null; // { text, answer, hint, hinted }, hinted once everyone can see the hint
     this.lockedOut = []; // player ids that already got this question wrong
     this.winner = null; // { id, name, colour, ms, buzzer }
-    this.buzzes = [];
+    this.buzzes = []; // { id, ms } for everyone who has buzzed this turn, including after the winner
     this.voice = null; // { id, delivery, pace } when questions are read out
     // For a random voice each time: the voices to pick from, and [words, voice] for
     // each pick. Kept so the same words always get the same voice.
@@ -122,10 +123,10 @@ export class Quiz {
     return true;
   }
 
-  removePlayer(id, isConnected) {
+  removePlayer(id, now, isConnected) {
     this.players = this.players.filter((p) => p.id !== id);
     this.buzzes = this.buzzes.filter((b) => b.id !== id);
-    if (this.phase === 'locked' && this.winner?.id === id) this.markWrong(0, isConnected);
+    if (this.phase === 'locked' && this.winner?.id === id) this.markWrong(now, isConnected);
   }
 
   adjustScore(id, delta) {
@@ -317,9 +318,11 @@ export class Quiz {
     this.winner = null;
   }
 
+  // Buzzing stays possible once someone has won, to see who was next. It cannot
+  // change the winner.
   canBuzz(playerId) {
     return (
-      this.phase === 'open' &&
+      (this.phase === 'open' || (this.phase === 'locked' && this.openedAt !== null)) &&
       !this.lockedOut.includes(playerId) &&
       !this.buzzes.some((b) => b.id === playerId)
     );
@@ -345,9 +348,22 @@ export class Quiz {
     if (this.phase !== 'open' || turn !== this.turn || !this.buzzes.length) return false;
     const best = this.buzzes.reduce((a, b) => (b.ms < a.ms ? b : a));
     const { id, name, colour, buzzer } = this.players.find((p) => p.id === best.id);
-    this.winner = { id, name, colour, buzzer, ms: Math.round(best.ms) };
+    this.winner = { id, name, colour, buzzer, ms: tenths(best.ms) };
     this.phase = 'locked';
     return true;
+  }
+
+  // Everyone who has buzzed, fastest first. The winner is settled, so stays on top
+  // even if a slow connection later turns out to have been quicker.
+  leaderboard() {
+    if (!this.winner) return [];
+    const won = (b) => b.id === this.winner.id;
+    return this.buzzes
+      .toSorted((a, b) => won(b) - won(a) || a.ms - b.ms)
+      .map(({ id, ms }) => {
+        const { name, colour, photo, avatar } = this.players.find((p) => p.id === id);
+        return { id, name, colour, photo, avatar, ms: tenths(ms) };
+      });
   }
 
   markCorrect() {
@@ -427,6 +443,7 @@ export class Quiz {
     if (role === 'player') {
       const me = this.players.find((p) => p.id === playerId);
       if (!me) return { ...base, me: null };
+      const place = this.leaderboard().findIndex((b) => b.id === me.id) + 1;
       const rank = this.players.filter((p) => p.score > me.score).length + 1;
       return {
         ...base,
@@ -434,6 +451,7 @@ export class Quiz {
         answer,
         hint,
         me: { name: me.name, colour: me.colour, photo: me.photo, avatar: me.avatar, buzzer: me.buzzer, score: me.score, roundScore: me.roundScore, rank, won: this.winner?.id === me.id },
+        buzz: place ? { place, ms: this.leaderboard()[place - 1].ms } : null,
         taken: Object.fromEntries(this.players.filter((p) => p !== me && p.buzzer).map((p) => [p.buzzer, p.name])),
         canBuzz: this.canBuzz(me.id),
         lockedOut: this.lockedOut.includes(me.id),
@@ -444,7 +462,7 @@ export class Quiz {
         id, name, colour, score, roundScore, photo, avatar, buzzer, connected: isConnected(id), lockedOut: this.lockedOut.includes(id),
       }))
       .sort((a, b) => b.score - a.score);
-    const view = { ...base, players, question, answer, hint };
+    const view = { ...base, players, question, answer, hint, leaderboard: this.leaderboard() };
     if (role !== 'host') return view;
     return {
       ...view,
@@ -475,6 +493,8 @@ export class Quiz {
     // The clock restarted with the process, so a live question begins again.
     // Nothing is reading it out any more, so one of those opens too.
     if (quiz.phase === 'open' || quiz.phase === 'reading') quiz.open(now);
+    // Nor can a late buzz be timed any more.
+    else quiz.openedAt = null;
     return quiz;
   }
 }
