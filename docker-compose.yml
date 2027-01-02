@@ -21,11 +21,8 @@ services:
       SEARCH_URL: ${SEARCH_URL:-}
       SEARCH_API_KEY: ${SEARCH_API_KEY:-}
       SEARCH_DAILY_LIMIT: ${SEARCH_DAILY_LIMIT:-}
-      # Optional: lets the assistant read web pages.
-      READER_URL: ${READER_URL:-}
-      READER_API_KEY: ${READER_API_KEY:-}
       READER_DAILY_LIMIT: ${READER_DAILY_LIMIT:-}
-      IMAGE_PROXY_URL: ${IMAGE_PROXY_URL:-}
+      READER_ALLOW_PRIVATE: ${READER_ALLOW_PRIVATE:-}
     volumes:
       - quiz-data:/data
 

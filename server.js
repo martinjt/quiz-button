@@ -360,7 +360,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, llm, search, re
   const agent = llm?.model ? createAgent({
     ...llm,
     search: search?.apiKey || search?.url ? createSearch(search) : undefined,
-    reader: reader?.apiKey || reader?.url ? createReader(reader) : undefined,
+    reader: createReader(reader),
     dir: dataDir && path.join(dataDir, 'chats'),
     onEdit: changed,
     onUpdate: sendChat,
@@ -813,10 +813,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       dailySearches: Number(process.env.SEARCH_DAILY_LIMIT) || undefined,
     },
     reader: {
-      url: process.env.READER_URL || undefined,
-      apiKey: process.env.READER_API_KEY,
-      imageUrl: process.env.IMAGE_PROXY_URL || undefined,
       dailyPages: Number(process.env.READER_DAILY_LIMIT) || undefined,
+      allowPrivate: process.env.READER_ALLOW_PRIVATE === 'true',
     },
   });
   app.server.listen(port, () => console.log(`Thingamaquiz is running on http://localhost:${port}`));

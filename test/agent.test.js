@@ -4,14 +4,15 @@ import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, beforeEach, test } from 'node:test';
+import { gzipSync } from 'node:zlib';
 import { WebSocket } from 'ws';
 import { createAgent } from '../agent.js';
 import { Quiz } from '../quiz.js';
-import { createReader, linksIn } from '../reader.js';
+import { createReader, isPublic, linksIn, readHtml } from '../reader.js';
 import { createSearch } from '../search.js';
 import { createApp } from '../server.js';
 
-// Stands in for both the model and the search service.
+// Stands in for the model, the search service and websites.
 let server;
 let baseUrl;
 let requests;
@@ -20,13 +21,13 @@ before(async () => {
   server = http.createServer(async (req, res) => {
     let raw = '';
     for await (const c of req) raw += c;
-    const request = { url: req.url, auth: req.headers.authorization, body: raw && JSON.parse(raw) };
+    const request = { url: req.url, host: req.headers.host, auth: req.headers.authorization, body: raw && JSON.parse(raw) };
     requests.push(request);
     let next = script.shift() ?? say('Done');
     if (typeof next === 'function') next = await next(request);
-    const [status, body] = Array.isArray(next) ? next
+    const [status, body, headers] = Array.isArray(next) ? next
       : [200, { model: 'm', choices: [{ message: next }], usage: { prompt_tokens: 60, completion_tokens: 40 } }];
-    res.writeHead(status);
+    res.writeHead(status, headers);
     res.end(Buffer.isBuffer(body) ? body : JSON.stringify(body));
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -152,89 +153,131 @@ test('searches the web, up to its limits', async () => {
   assert.match(three.error, /limit/);
 });
 
-const page = (content, extra) => [200, { data: { title: 'T', content, ...extra } }];
-const reading = (options) => createReader({ apiKey: 'jina-secret', url: `${baseUrl}/read`, imageUrl: `${baseUrl}/image`, ...options });
+// Every name leads to the test server, which needs its port in the address.
+const html = (body, type = 'text/html') => [200, Buffer.from(body), { 'content-type': type }];
+const site = (name) => `http://${name}.example:${new URL(baseUrl).port}`;
+const reading = (options) => createReader({ resolve: (host, _, found) => found(null, '127.0.0.1'), allowed: () => true, ...options });
+const opened = () => requests.filter((r) => !r.url.startsWith('/v1/')).map((r) => `http://${r.host}${r.url}`);
 
 test('reads long pages in parts or by what is in them, and only fetches them once', async () => {
   const lines = Array.from({ length: 2000 }, (_, i) => `BASIL: Line number ${i}.`);
+  const [one, two] = ['/one', '/two'].map((p) => site('scripts') + p);
   script = [
-    use(['read_page', { url: 'https://scripts.example/one' }], ['read_page', { url: 'https://scripts.example/one', part: 2 }],
-      ['read_page', { url: 'https://scripts.example/one', find: ['NUMBER 1500.', 'nothing'] }], ['read_page', { url: 'https://scripts.example/one', part: 99 }]),
-    page(lines.join('\n'), { links: { 'Episode two': 'https://scripts.example/two', Mail: 'mailto:x@example.com' } }),
-    use(['read_page', { url: 'http://www.scripts.example/two/' }]),
-    page('Two'), say('Read it'),
+    use(['read_page', { url: one }], ['read_page', { url: one, part: 2 }],
+      ['read_page', { url: one, find: ['NUMBER 1500.', 'nothing'] }], ['read_page', { url: one, part: 99 }]),
+    html(`<title>Scripts</title><nav>Menu</nav>${lines.join('<br>')}<a href="two">Episode two</a><a href="mailto:x@example.com">Mail</a>`),
+    use(['read_page', { url: `${two}/` }]),
+    html('Two', 'text/plain'), say('Read it'),
   ];
   const agent = make({ reader: reading() });
   const quiz = newQuiz();
-  await agent.ask(quiz, 'Use https://scripts.example/one.');
-  const [first, second, found, past, two] = results(requests.at(-1));
+  await agent.ask(quiz, `Use ${one}.`);
+  const [first, second, found, past, next] = results(requests.at(-1));
+  assert.equal(first.title, 'Scripts');
   assert.match(first.text, /^BASIL: Line number 0\.\n/);
   assert.ok(first.text.length <= 12_000 && first.text.endsWith('.\n'));
   assert.equal(second.text.split('\n')[0], lines[first.text.split('\n').length - 1]);
   assert.ok(found.matches === 1 && found.text.length < 1500 && found.text.includes(lines[1500]));
   assert.match(past.error, /has \d+ parts/);
-  assert.deepEqual(first.links, [{ text: 'Episode two', url: 'https://scripts.example/two' }]);
-  assert.equal(two.text, 'Two');
-  assert.deepEqual(requests.filter((r) => r.url === '/read').map((r) => [r.auth, r.body.url]),
-    [['Bearer jina-secret', 'https://scripts.example/one'], ['Bearer jina-secret', 'http://www.scripts.example/two/']]);
+  assert.deepEqual(first.links, [{ text: 'Episode two', url: two }]);
+  assert.equal(next.text, 'Two');
+  assert.deepEqual(opened(), [one, `${two}/`]);
   assert.equal(lastTurn(agent, quiz).changes, 'Read 2 pages');
 });
 
+test('turns a page into text with its lines and pictures in place', () => {
+  const { text, images, links } = readHtml(`<base href="/a/"><script>let x = "<p>no</p>";</script>
+    <h1>Song &amp; dance</h1><p>First   line<br>Second <i>line</i></p><ul><li>One<li>Two</ul>
+    <img data-src="cat.png" src="data:image/gif;base64,AA" alt="A cat"><img src="logo.svg"><pre>   INT. HOTEL
+       BASIL</pre><table><tr><td>A<td>B</table><a href="b">Next</a>`, 'https://x.example/page');
+  assert.equal(text, 'Song & dance\n\nFirst line\nSecond line\n\n- One\n- Two\n\n[picture 1]\n\n   INT. HOTEL\n       BASIL\n\nA B\n\nNext');
+  assert.deepEqual(images, [{ about: 'A cat', url: 'https://x.example/a/cat.png' }]);
+  assert.deepEqual(links, [{ text: 'Next', url: 'https://x.example/a/b' }]);
+});
+
 test('only opens addresses it was given or has found', async () => {
-  const agent = make({ reader: reading(), search: async () => [{ url: 'https://found.example/a' }] });
-  const made = ['https://evil.example/?quiz=secret', 'https://found.example/a?x=secret', 'http://192.168.1.1/', 'file:///etc/passwd', 'https://user@given.example/page'];
+  const [found, given] = [`${site('found')}/a`, `${site('given')}/page`];
+  const agent = make({ reader: reading(), search: async () => [{ url: found }] });
+  const made = [`${site('evil')}/?quiz=secret`, `${found}?x=secret`, 'http://192.168.1.1/', 'file:///etc/passwd', given.replace('given', 'user@given')];
   script = [
     use(...made.map((url) => ['read_page', { url }])),
-    use(['web_search', { query: 'x' }], ['read_page', { url: 'https://found.example/a' }]), page('Found'),
-    use(['read_page', { url: 'https://given.example/page' }]), page('Given'),
+    use(['web_search', { query: 'x' }], ['read_page', { url: found }]), html('Found'),
+    use(['read_page', { url: given }]), html('Given'),
   ];
-  await agent.ask(newQuiz(), 'Read given.example/page, please');
-  const found = results(requests.at(-1));
-  for (const { error } of found.slice(0, made.length)) assert.ok(error);
-  assert.deepEqual(requests.filter((r) => r.url === '/read').map((r) => r.body.url), ['https://found.example/a', 'https://given.example/page']);
+  await agent.ask(newQuiz(), `Read ${given.replace('http://', '')}, please`);
+  for (const { error } of results(requests.at(-1)).slice(0, made.length)) assert.ok(error);
+  assert.deepEqual(opened(), [found, given]);
   assert.deepEqual(linksIn('See (https://a.example/b), www.c.example and https://d.example/e_(f)! Not e.g. this.'),
     ['https://a.example/b', 'https://www.c.example', 'https://d.example/e_(f)']);
 });
 
+test('never connects to a private network, whether by address, name or redirect', async () => {
+  for (const ip of ['127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.1.1', '169.254.169.254', '100.100.1.1', '0.0.0.0', '255.255.255.255', '::1', '::ffff:10.0.0.1', '2001:4860::1']) {
+    assert.equal(isPublic(ip, 443), false, ip);
+  }
+  assert.deepEqual([isPublic('93.184.215.14', 443), isPublic('93.184.215.14', 22)], [true, false]);
+  const real = createReader();
+  for (const url of [baseUrl, 'http://2130706433/', 'http://[::1]/', 'http://[::ffff:127.0.0.1]/', 'http://localhost/']) {
+    await assert.rejects(real.read(url), /could not be opened/);
+    await assert.rejects(real.picture(url), /could not be opened/);
+  }
+  assert.equal(requests.length, 0);
+  script = [html('Home')]; // unless that is turned on
+  assert.equal((await createReader({ allowPrivate: true }).read(baseUrl)).text, 'Home');
+  // A public page that sends it somewhere private.
+  const hopping = createReader({
+    resolve: (host, _, found) => found(null, '127.0.0.1'),
+    allowed: (ip, port) => port === Number(new URL(baseUrl).port),
+  });
+  script = [[302, {}, { location: 'http://router.example/' }], [302, {}, { location: '/b' }], html('Moved')];
+  await assert.rejects(hopping.read(site('a')), /could not be opened/);
+  assert.equal((await hopping.read(`${site('a')}/ok`)).text, 'Moved');
+});
+
 test('looks at pictures only if the model can, and does not keep them', async () => {
   const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100, 7)]);
-  const photo = 'https://pics.example/cat.png?size=2';
-  const content = `A ![Image 1: A cat](${photo}) here ![x](data:image/png;base64,AAAA)`;
+  const [address, photo] = [site('pics'), `${site('pics')}/cat?size=2`];
+  const content = `A <img src="${photo}" alt="A cat"> here`;
   script = [
-    use(['read_page', { url: 'https://pics.example' }]), page(content),
-    use(['view_picture', { url: photo }], ['view_picture', { url: photo }]), [200, jpeg], [200, { not: 'a picture' }],
+    use(['read_page', { url: address }]), html(content),
+    use(['view_picture', { url: photo }], ['view_picture', { url: photo }]), [200, jpeg], html('<svg>not one it can see</svg>'),
     say('A cat'),
   ];
   const agent = make({ reader: reading(), vision: true });
   const quiz = newQuiz();
-  await agent.ask(quiz, 'Look at https://pics.example');
+  await agent.ask(quiz, `Look at ${address}`);
   const { messages } = requests.at(-1).body;
   const [read, seen, failed] = results(requests.at(-1));
   assert.equal(read.text, 'A [picture 1] here');
   assert.deepEqual(read.pictures, [{ picture: 1, about: 'A cat', url: photo }]);
   assert.ok(seen.ok);
-  assert.match(failed.error, /could not be opened/);
+  assert.match(failed.error, /not a picture/);
   assert.equal(messages.at(-1).role, 'user');
   assert.equal(messages.at(-1).content[1].image_url.url, `data:image/jpeg;base64,${jpeg.toString('base64')}`);
-  assert.equal(new URL(requests.find((r) => r.url.startsWith('/image')).url, baseUrl).searchParams.get('url'), photo);
   await agent.ask(quiz, 'And again?');
   assert.doesNotMatch(JSON.stringify(requests.at(-1).body), /base64/);
 
-  script = [use(['read_page', { url: 'https://pics.example' }], ['view_picture', { url: photo }]), page(content)];
-  await make({ reader: reading() }).ask(newQuiz(), 'Look at https://pics.example');
+  script = [use(['read_page', { url: address }], ['view_picture', { url: photo }]), html(content)];
+  await make({ reader: reading() }).ask(newQuiz(), `Look at ${address}`);
   const [blind, refused] = results(requests.at(-1));
   assert.equal(blind.pictures, undefined);
   assert.match(refused.error, /no such tool/);
 });
 
-test('reading pages has limits, and says when a page cannot be read', async () => {
-  const urls = ['a', 'b', 'c'].map((name) => `https://${name}.example/`);
-  script = [use(...urls.map((url) => ['read_page', { url }])), [403, { data: null, message: 'Blocked at 10.0.0.1' }], page('  ')];
-  await make({ reader: reading({ dailyPages: 2 }) }).ask(newQuiz(), urls.join(' '));
-  const [blocked, empty, over] = results(requests.at(-1));
-  assert.equal(blocked.error, 'That page could not be read. Try another one.');
-  assert.match(empty.error, /no text/);
-  assert.match(over.error, /limit/);
+test('unpacks and decodes pages, and says when one cannot be read', async () => {
+  const reader = reading({ dailyPages: 5 });
+  const at = (name) => reader.read(`${site('pages')}/${name}`);
+  script = [
+    [200, gzipSync(Buffer.from('<p>Caf\xe9', 'latin1')), { 'content-type': 'text/html; charset=iso-8859-1', 'content-encoding': 'gzip' }],
+    html('%PDF', 'application/pdf'), [404, {}], html('<script>app()</script>'),
+    [200, gzipSync(Buffer.alloc(9_000_000)), { 'content-type': 'text/html', 'content-encoding': 'gzip' }],
+  ];
+  assert.equal((await at('a')).text, 'Café');
+  await assert.rejects(at('b'), /not a page of text/);
+  await assert.rejects(at('c'), /error 404/);
+  await assert.rejects(at('d'), /no text/);
+  await assert.rejects(at('e'), /too large/);
+  await assert.rejects(at('f'), /limit/);
 });
 
 test('reports failures without giving away the reason or the key, and carries on after', async () => {

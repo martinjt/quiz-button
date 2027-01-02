@@ -157,12 +157,12 @@ Set `LLM_MODEL` and a **Quiz assistant** panel appears on the quiz master page. 
 - It works with any service that has an OpenAI-compatible chat completions API with tool calling: OpenAI itself, a proxy such as LiteLLM, or a model you run yourself with Ollama or vLLM. Set `LLM_BASE_URL` to its address, including `/v1`.
 - Each quiz has its own conversation. It is kept in `DATA_DIR`, so it survives a restart, and is deleted with the quiz. The model is sent the most recent part of it, along with the quiz as it is now.
 - Set `SEARCH_API_KEY` to let it search the web for facts, using Perplexity's Search API. To go through LiteLLM instead, set `SEARCH_URL` to its search endpoint, such as `https://litellm.example.com/v1/search/perplexity-search`, and `SEARCH_API_KEY` to your LiteLLM key. It can search up to 10 times for each request.
-- Set `READER_API_KEY` to let it read whole web pages, such as lyrics, scripts and articles, using [Jina Reader](https://jina.ai/reader/). Without a key, set `READER_URL` to `https://r.jina.ai/` for its free tier, though that is slower and refuses some sites, including lyrics ones. Long pages are split into parts, and it can jump to the passages around particular words.
-- If your model can see pictures, set `LLM_VISION` to `true` to let it look at the ones on those pages. An image proxy, [wsrv.nl](https://wsrv.nl/), fetches and shrinks them. Quizzes cannot show pictures, so this only helps it write questions.
+- It can read web pages, such as lyrics, scripts and articles. Long pages are split into parts, and it can jump to the passages around particular words. Pages that only appear once their JavaScript has run cannot be read.
+- If your model can see pictures, set `LLM_VISION` to `true` to let it look at the ones on those pages. Quizzes cannot show pictures, so this only helps it write questions.
 - It all runs on the server. Browsers never see the keys, only what was said, and only the quiz master sees that.
 - It cannot run code or read files. It has a fixed set of tools, in `tools.js` and `agent.js`, that search the web, read pages or edit the quiz it belongs to.
-- This server never opens the pages itself. The reader and image services do, so host those outside your own network: otherwise anyone using the assistant could read pages inside it. It can only open links you gave it, or that came from a search or another page.
-- What you ask, and the quiz's questions and answers, go to the service you chose. Players' names, photos and scores do not. Searches go to the search service, and the addresses of pages and pictures to the reader and image services.
+- It can only open links you gave it, or that came from a search or another page. It refuses any address that leads to a private network, including through DNS or a redirect, so nobody can use it to look around yours. `READER_ALLOW_PRIVATE` turns that off.
+- What you ask, and the quiz's questions and answers, go to the service you chose. Players' names, photos and scores do not. Searches go to the search service.
 - The site has no login, so anyone who can reach it can use the assistant. `LLM_DAILY_TOKENS`, `SEARCH_DAILY_LIMIT` and `READER_DAILY_LIMIT` cap what that can cost you. The counts start again if the server restarts, so set a spending limit with the provider too.
 - It can get facts wrong, so check the answers before you play.
 
@@ -214,11 +214,9 @@ Any host that runs a container and allows WebSockets will do. Put it behind http
 | `SEARCH_API_KEY` | none | Lets the assistant search the web |
 | `SEARCH_URL` | `https://api.perplexity.ai/search` | Full address of the search endpoint, which must use Perplexity's format. Setting it turns search on even without a key |
 | `SEARCH_DAILY_LIMIT` | `200` | Most web searches in a day |
-| `READER_API_KEY` | none | Lets the assistant read web pages |
-| `READER_URL` | `https://r.jina.ai/` | Address of the page reader, which must answer like Jina Reader. Setting it turns reading on even without a key |
 | `READER_DAILY_LIMIT` | `200` | Most pages and pictures to open in a day |
+| `READER_ALLOW_PRIVATE` | none | Set to `true` to let the assistant open addresses on your own network, on any port. Only do this if you trust everyone who can reach the site |
 | `LLM_VISION` | none | Set to `true` if the model can see pictures |
-| `IMAGE_PROXY_URL` | `https://wsrv.nl/` | Address of the image proxy, which must take the same options as wsrv.nl |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | none | Sends OpenTelemetry traces here over OTLP/HTTP (usually port 4318) |
 | `DATA_DIR` | `./data`, or `/data` in Docker | Where running quizzes are saved so a restart does not lose them |
 
