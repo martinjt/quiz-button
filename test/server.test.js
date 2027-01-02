@@ -82,6 +82,9 @@ test('a whole question, end to end, surviving a restart', async () => {
   ann.send({ type: 'buzz', turn });
   assert.equal((await tv.until((s) => s.phase === 'locked')).winner.buzzer, first);
   assert.equal((await bob.until((s) => s.phase === 'locked')).me.won, false);
+  bob.send({ type: 'buzz', turn });
+  assert.equal((await bob.until((s) => s.buzz)).buzz.place, 2);
+  assert.deepEqual((await tv.until((s) => s.leaderboard?.length === 2)).leaderboard.map((b) => b.name), ['Ann', 'Bob']);
   host.send({ type: 'correct' });
   await ann.until((s) => s.phase === 'result' && s.me.score === 1);
 
@@ -336,6 +339,70 @@ test('audio covers every round, and introductions are ready before they are need
     await tv.until((m) => m.type === 'say');
     assert.equal(spoken.length, 4); // the introduction was already there
     for (const client of [host, tv, ann]) client.close();
+  } finally {
+    eleven.close();
+    eleven.closeAllConnections();
+  }
+});
+
+test('buzzers open once every TV has read the question out, or cannot', async () => {
+  let works = true;
+  const eleven = http.createServer((req, res) => { res.writeHead(works ? 200 : 500).end(works ? 'mp3' : '{}'); });
+  await new Promise((resolve) => eleven.listen(0, '127.0.0.1', resolve));
+  await app.close();
+  await listen({ elevenLabs: { apiKey: 'secret', baseUrl: `http://127.0.0.1:${eleven.address().port}` } });
+  try {
+    const { code, hostKey } = await (await post('/api/quizzes', {})).json();
+    const ann = client({ role: 'player', code }, await join(code, 'Ann'));
+    const host = client({ role: 'host', code, key: hostKey });
+    const tv = client({ role: 'tv', code, soundOn: true });
+    const tv2 = client({ role: 'tv', code, soundOn: true });
+    await host.until((s) => s.players?.[0]?.connected && s.voice.tv === 'ready');
+    host.send({ type: 'addQuestions', questions: ['Q1?', 'Q2?', 'Q3?', 'Q4?', 'Q5?'].map((text) => ({ text })) });
+    host.send({ type: 'voice', choice: { id: 'voice12345' } });
+    await tv2.until((s) => s.voice === true);
+    const next = async () => {
+      host.send({ type: 'close' });
+      await ann.until((s) => s.phase === 'result');
+      host.send({ type: 'start' });
+    };
+
+    host.send({ type: 'start' });
+    const { id } = await tv.until((m) => m.type === 'say');
+    await tv2.until((m) => m.type === 'say');
+    const { turn } = await ann.until((s) => s.phase === 'reading' && s.question === 'Q1?' && !s.canBuzz);
+    ann.send({ type: 'buzz', turn }); // too early
+    tv.send({ type: 'said', id: 'something else' });
+    tv.send({ type: 'said', id });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await ann.until((s) => s.phase === 'reading'); // the other TV is still going
+    tv2.send({ type: 'said', id });
+    await ann.until((s) => s.phase === 'open' && s.canBuzz);
+
+    await next(); // the quiz master skips the rest
+    await ann.until((s) => s.phase === 'reading');
+    host.send({ type: 'openBuzzers' });
+    await ann.until((s) => s.phase === 'open');
+
+    await next(); // one TV goes, and the other loses its sound
+    await tv.until((m) => m.type === 'say');
+    await tv2.until((m) => m.type === 'say');
+    tv2.close();
+    tv.send({ type: 'sound', on: false });
+    await ann.until((s) => s.phase === 'open');
+
+    await next(); // nobody could hear it
+    await ann.until((s) => s.question === 'Q4?' && s.phase === 'open');
+
+    works = false; // Q5 is already made, so ask one that is not
+    tv.send({ type: 'sound', on: true });
+    host.send({ type: 'addQuestion', text: 'Q6?' });
+    const { rounds } = await host.until((s) => s.rounds?.[0].questions.length === 6 && s.voice.tv === 'ready');
+    host.send({ type: 'close' });
+    await ann.until((s) => s.phase === 'result');
+    host.send({ type: 'start', id: rounds[0].questions[5].id });
+    await ann.until((s) => s.question === 'Q6?' && s.phase === 'open');
+    for (const c of [host, tv, ann]) c.close();
   } finally {
     eleven.close();
     eleven.closeAllConnections();

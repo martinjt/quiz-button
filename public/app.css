@@ -183,6 +183,8 @@ input::placeholder { color: #686c8a; }
 #question:empty { display: none; }
 .play-question { font-size: 1.5rem; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; text-wrap: balance; }
 .play-question.long { font-size: 1.125rem; }
+.play-hint { margin-top: .5rem; font-size: 1.125rem; line-height: 1.25; font-weight: 500; overflow-wrap: anywhere; text-wrap: balance; }
+.play-hint strong { font-weight: 800; }
 .play-answer { margin-bottom: .75rem; padding: .6rem .9rem; border-radius: 12px; background: #fff; color: var(--ink); font-size: 1.5rem; line-height: 1.2; font-weight: 800; overflow-wrap: anywhere; }
 .play-answer.long { font-size: 1.125rem; }
 .play-answer small { display: block; font-size: .9375rem; font-weight: 600; }
@@ -260,7 +262,7 @@ input::placeholder { color: #686c8a; }
 }
 [data-look=open], [data-look=pressed] { --bg: var(--yellow); --fg: var(--ink); }
 [data-look=won] { --bg: var(--green); }
-[data-look=out] { --bg: var(--ink); }
+[data-look=out], [data-look=late] { --bg: var(--ink); }
 [data-look=out] .buzzer { opacity: .45; }
 
 @media (orientation: landscape) and (max-height: 30rem) {
@@ -304,6 +306,7 @@ input::placeholder { color: #686c8a; }
 .list strong { min-width: 1.6rem; text-align: center; font-variant-numeric: tabular-nums; }
 .list .away .avatar { opacity: .35; }
 .list .number { flex: none; min-width: 1.6rem; color: #555a7a; font-variant-numeric: tabular-nums; }
+.list .buzz-time { flex: none; }
 #questions { max-height: 36rem; overflow-y: auto; margin-top: .75rem; }
 .tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
 .tab { display: inline-flex; align-items: center; gap: .5rem; max-width: 100%; min-height: 44px; padding: .4rem .9rem; border: 0; border-radius: 12px; background: #e4e7f6; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation; }
@@ -414,6 +417,11 @@ select { width: 100%; min-height: 48px; font: inherit; font-weight: 600; color: 
 .tv-ask { height: 50vh; padding-right: 30vh; display: flex; flex-direction: column; justify-content: center; }
 .tv-ask .tv-question { max-width: none; font-size: 11vh; }
 .tv-ask .tv-question.long { font-size: 6vh; }
+/* Smaller, so the longest question and hint still fit above the players. */
+.tv-ask.hinted .tv-question { font-size: 7.5vh; }
+.tv-ask.hinted .tv-question.long { font-size: 4.2vh; }
+.tv-hint { margin-top: 2vh; font-size: 4vh; line-height: 1.2; font-weight: 500; overflow-wrap: anywhere; }
+.tv-hint strong { font-weight: 800; }
 .tv-ask .tv-shout { font-size: min(27vh, 15vw); }
 .tv-first { --avatar: 26vh; display: flex; align-items: center; gap: 3vh; margin-bottom: 2vh; }
 .tv-first .tv-label { margin: 0; }
@@ -456,6 +464,8 @@ select { width: 100%; min-height: 48px; font: inherit; font-weight: 600; color: 
 .scores .name { flex: 1; min-width: 0; line-height: 1.1; }
 .scores .gained { color: var(--yellow); }
 .scores strong { font-variant-numeric: tabular-nums; }
+.tv-buzzed { grid-template-columns: 1.3fr 1fr; }
+.scores .more { font-size: 3.2vh; }
 #sound { position: fixed; left: 5vw; top: 3vh; font: inherit; font-weight: 700; color: inherit; background: var(--bg); border: 2px solid currentColor; border-radius: 1.4vh; padding: .8vh 2vh; cursor: pointer; }
 
 /* Behind the text, so names and answers stay readable. */

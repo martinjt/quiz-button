@@ -36,8 +36,10 @@ export function avatar({ name, colour, photo, avatar: picked }) {
       : [...name][0].toUpperCase());
 }
 
+const plurals = new Intl.PluralRules('en', { type: 'ordinal' });
+export const ordinal = (n) => `${n}${{ one: 'st', two: 'nd', few: 'rd', other: 'th' }[plurals.select(n)]}`;
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-export const seconds = (ms) => `${(ms / 1000).toFixed(2)}s`;
+export const seconds = (ms) => `${(ms / 1000).toFixed(4)}s`;
 export const codeFromPath = () => location.pathname.split('/').pop().toUpperCase();
 
 export async function post(url, body) {

@@ -53,7 +53,7 @@
       <form id="import-form">
         <label for="list">Paste one question per line, with the answer after a |</label>
         <textarea id="list" rows="5" placeholder="# Space&#10;Which planet is the largest? | Jupiter&#10;# Art&#10;Who painted Guernica? | Picasso"></textarea>
-        <p class="hint">A line starting with # begins a new round. Columns copied from a spreadsheet work too: question, answer, round.</p>
+        <p class="hint">A line starting with # begins a new round. Columns copied from a spreadsheet work too: question, answer, round, hint. To add a hint without a round, leave the round empty: question | answer | | hint</p>
         <p class="error" role="alert" hidden></p>
         <div class="row">
           <button class="btn yellow" id="import-button" disabled>Add questions</button>
@@ -66,11 +66,14 @@
       <input id="q" maxlength="300" autocomplete="off" required>
       <label for="a">Answer <span class="hint">only you see it until the question ends</span></label>
       <input id="a" maxlength="200" autocomplete="off">
+      <label for="hint">Hint <span class="hint">only you see it unless you show it</span></label>
+      <input id="hint" maxlength="200" autocomplete="off">
       <button class="btn white">Add question</button>
     </form>
   </section>
 </div>
 <div class="column">
+  <section class="panel" id="buzz-panel" hidden><h2>Who buzzed</h2><ol class="list" id="buzz-list"></ol></section>
   <section class="panel" id="players-panel"><h2>Players <span id="count"></span></h2><div id="players"></div>
     <p class="warn" id="sound-warning" role="status" hidden>The TV view has its sound blocked, so nobody will hear the buzzers. Click anywhere on it once to turn sound on.</p>
   </section>

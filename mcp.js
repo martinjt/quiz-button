@@ -12,6 +12,7 @@ const MAX_BODY_BYTES = 512 * 1024; // room for a full quiz
 const tracer = trace.getTracer('quiz');
 
 const INSTRUCTIONS = `Prepares quizzes for a live quiz buzzer. A quiz has rounds, and each round has questions with answers.
+A question can also have a hint. The quiz master decides during the question whether to show it to everyone, so do not give the answer away in it.
 Create a whole quiz in one go with create_quiz. It returns a code and a token. Keep both: every other tool needs them, and the token cannot be recovered.
 To edit a quiz, call get_quiz first for the ids of its rounds and questions. For a quiz made on the website, the user can find both in their quiz master link, which ends /host/CODE#TOKEN.
 Give the user the hostUrl of a quiz you create: it is how they run it, and anyone who has it controls the quiz, so do not share it, or the token, more widely.
@@ -76,7 +77,7 @@ export function createMcp({ version, publicUrl, quizzes, createQuiz, sameKey, ed
         }));
     };
 
-    tool('get_quiz', 'Shows a quiz with all its rounds, questions, answers, ids and links.', readOnly, { code, token },
+    tool('get_quiz', 'Shows a quiz with all its rounds, questions, answers, hints, ids and links.', readOnly, { code, token },
       (args) => fullView(findQuiz(args), baseUrl));
 
     tool('create_quiz', `Creates a quiz with its rounds and questions, up to ${MAX_ROUNDS} rounds and ${MAX_QUESTIONS} questions in all. Returns its code, the token needed to edit it, and the links to run, show and join it.`, adds, {

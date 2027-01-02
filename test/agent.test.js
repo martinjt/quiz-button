@@ -106,6 +106,17 @@ test('reorders, rewords and removes, telling the model how things were', async (
   assert.equal(lastTurn(agent, quiz).changes, 'Changed 1 question, removed 1 question, changed the order');
 });
 
+test('writes and changes hints', async () => {
+  const quiz = newQuiz('A');
+  const [{ id }] = quiz.allQuestions;
+  const agent = make();
+  script = [use(['update_question', { questionId: id, hint: 'Think' }]), use(['update_question', { questionId: id, hint: 'Harder' }])];
+  await agent.ask(quiz, 'Add a hint');
+  assert.equal(quiz.allQuestions[0].hint, 'Harder');
+  assert.equal(results(requests.at(-1))[1].changedFrom[0].hint, 'Think');
+  assert.equal(lastTurn(agent, quiz).changes, 'Changed 1 question');
+});
+
 test('only has its fixed tools, and checks their arguments', async () => {
   const quiz = newQuiz('A');
   const agent = make({ search: async () => [] });

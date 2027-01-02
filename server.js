@@ -24,6 +24,10 @@ const SAMPLE = 'Fingers on buzzers! Here comes your next question.';
 // ElevenLabs' smaller plans only allow a few requests at once.
 const AUDIO_WORKERS = 2;
 const AUDIO_MAX_FAILURES = 3;
+// A TV says when it has finished reading. If it never does, the buzzers open this
+// long after the clip should have ended.
+const READING_GRACE_MS = 5000;
+const CLIP_BYTES_PER_MS = 16; // clips are 128 kbps
 const HEARTBEAT_MS = 4000;
 const COOKIE = 'quiz_player';
 // No vowels, so codes never spell anything (and never collide with a page name).
@@ -329,16 +333,48 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, llm, search, re
 
   async function readOut(quiz, { replay = false } = {}) {
     if (!voice || !quiz.voice) return;
-    if (!['intro', 'open'].includes(quiz.phase) && !(replay && quiz.phase === 'locked')) return;
+    if (!['intro', 'reading', 'open'].includes(quiz.phase) && !(replay && quiz.phase === 'locked')) return;
     const text = quiz.phase === 'intro' ? introduce(quiz, quiz.round) : quiz.current?.text;
     if (!text) return;
-    const { asked, turn, phase, roundId } = quiz;
+    const { asked, turn, phase, roundId, current: question } = quiz;
     const id = await speak(quiz, text, { retry: replay });
     // Making the audio can take a moment. Stay quiet if the game has moved on.
     const current = replay
       ? quiz.asked === asked && quiz.roundId === roundId && (quiz.busy || quiz.phase === phase)
       : quiz.turn === turn && quiz.phase === phase && quiz.roundId === roundId;
     if (id && current) for (const ws of tvsOf(quiz)) send(ws, { type: 'say', id });
+    if (phase === 'reading' && !replay) awaitReading(quiz, question, id);
+  }
+
+  // ---- keeping the buzzers shut until the question has been read out ----
+
+  const canHear = (quiz) => Boolean(voice && quiz.voice) && tvsOf(quiz).some((s) => s.soundOn);
+
+  const readings = new WeakMap(); // quiz -> { question, id, tvs, timer }, tvs being those still reading
+  function awaitReading(quiz, question, id) {
+    if (quiz.phase !== 'reading' || quiz.current !== question) return;
+    const tvs = new Set(id ? tvsOf(quiz).filter((s) => s.soundOn) : []);
+    if (!tvs.size) return void openBuzzers(quiz); // there is nothing to wait for
+    const length = (voice.clip(id)?.length ?? 0) / CLIP_BYTES_PER_MS;
+    const timer = setTimeout(() => {
+      if (quiz.current === question) openBuzzers(quiz);
+    }, length + READING_GRACE_MS).unref();
+    readings.set(quiz, { question, id, tvs, timer });
+  }
+
+  // This TV has finished, or never will. The last one opens the buzzers.
+  function doneReading(quiz, ws, id) {
+    const reading = readings.get(quiz);
+    if (!reading || reading.question !== quiz.current || (id && id !== reading.id)) return;
+    if (reading.tvs.delete(ws) && !reading.tvs.size) openBuzzers(quiz);
+  }
+
+  function openBuzzers(quiz) {
+    clearTimeout(readings.get(quiz)?.timer);
+    readings.delete(quiz);
+    if (quiz.phase !== 'reading' || quizzes.get(quiz.code) !== quiz) return;
+    quiz.finishReading(now());
+    changed(quiz);
   }
 
   async function sendVoices(ws) {
@@ -380,6 +416,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, llm, search, re
     const arrived = now();
     if (!quiz.buzz(ws.playerId, turn, arrived, ws.rtt)) return;
     send(ws, { type: 'buzzed', turn });
+    if (quiz.phase === 'locked') return void changed(quiz); // too late to win, but on the leaderboard
     if (quiz.buzzes.length > 1) return; // the first buzz already set the timer
     const waitingOn = [...room(quiz.code)].filter((s) => s.role === 'player' && quiz.canBuzz(s.playerId));
     setTimeout(() => {
@@ -402,20 +439,22 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, llm, search, re
     const askedBefore = quiz.asked;
     const isConnected = (id) => connectionsOf(quiz, id).length > 0;
     switch (msg.type) {
-      case 'start': quiz.start(now(), typeof msg.id === 'string' ? msg.id : undefined); break;
+      case 'start': quiz.start(now(), typeof msg.id === 'string' ? msg.id : undefined, { readFirst: canHear(quiz) }); break;
+      case 'openBuzzers': quiz.finishReading(now()); break;
       case 'theme': quiz.setTheme(msg.theme); break;
       case 'startRound': quiz.startRound(typeof msg.id === 'string' ? msg.id : undefined); break;
       case 'finishRound': quiz.finishRound(); break;
       case 'addRound': quiz.addRound(msg.name); break;
       case 'renameRound': quiz.renameRound(msg.id, msg.name); break;
       case 'removeRound': quiz.removeRound(msg.id); break;
+      case 'hint': quiz.showHint(); break;
       case 'correct': quiz.markCorrect(); break;
       case 'wrong': quiz.markWrong(now(), isConnected); break;
       case 'close': quiz.close(); break;
       case 'finish': quiz.finish(); break;
       case 'restart': quiz.restart(); break;
       case 'score': quiz.adjustScore(msg.id, msg.delta); break;
-      case 'addQuestion': quiz.addQuestion(msg.text, msg.answer, msg.roundId); break;
+      case 'addQuestion': quiz.addQuestion(msg.text, msg.answer, msg.roundId, msg.hint); break;
       case 'addQuestions': quiz.addQuestions(msg.questions, msg.roundId); break;
       case 'clearQuestions': quiz.clearQuestions(); break;
       case 'removeQuestion': quiz.removeQuestion(msg.id); break;
@@ -423,7 +462,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, llm, search, re
         const theirs = connectionsOf(quiz, msg.id);
         for (const s of theirs) s.playerId = undefined;
         dropPhoto(quiz.players.find((p) => p.id === msg.id)?.photo);
-        quiz.removePlayer(msg.id, isConnected);
+        quiz.removePlayer(msg.id, now(), isConnected);
         break;
       }
       default: return undefined;
@@ -680,7 +719,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, llm, search, re
     return undefined;
   }
 
-  const MESSAGES = new Set(['hello', 'sound', 'buzz', 'buzzer', 'voices', 'sample', 'replay', 'start', 'voice', 'theme',
+  const MESSAGES = new Set(['hello', 'sound', 'said', 'openBuzzers', 'buzz', 'buzzer', 'voices', 'sample', 'replay', 'start', 'voice', 'theme', 'hint',
     'correct', 'wrong', 'close', 'finish', 'restart', 'score', 'addQuestion', 'addQuestions', 'clearQuestions',
     'removeQuestion', 'removePlayer', 'makeAudio', 'makeAllAudio', 'stopAudio', 'askAgent', 'stopAgent',
     'startRound', 'finishRound', 'addRound', 'renameRound', 'removeRound']);
@@ -714,6 +753,9 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, llm, search, re
     } else if (ws.role === 'tv' && msg.type === 'sound') {
       ws.soundOn = msg.on === true;
       broadcast(ws.quiz);
+      if (!ws.soundOn) doneReading(ws.quiz, ws);
+    } else if (ws.role === 'tv' && msg.type === 'said' && typeof msg.id === 'string') {
+      doneReading(ws.quiz, ws, msg.id);
     } else if (ws.role === 'player' && msg.type === 'buzz' && ws.playerId) {
       handleBuzz(ws.quiz, ws, msg.turn);
     } else if (ws.role === 'player' && msg.type === 'buzzer' && ws.playerId) {
@@ -751,6 +793,7 @@ export function createApp({ dataDir, publicUrl = '', elevenLabs, llm, search, re
       room(ws.quiz.code).delete(ws);
       if (!room(ws.quiz.code).size) sockets.delete(ws.quiz.code);
       broadcast(ws.quiz);
+      doneReading(ws.quiz, ws);
     });
     ping(ws);
   });

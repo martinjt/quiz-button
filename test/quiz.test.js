@@ -19,6 +19,42 @@ test('the first buzz wins', () => {
   assert.equal(quiz.winner.ms, 300);
 });
 
+test('a hint stays with the quiz master until it is shown, then until the question ends', () => {
+  const [quiz, ann] = setup('Ann', 'Bob');
+  quiz.addQuestions([{ text: 'Q', answer: 'A', hint: ' H ' }, { text: 'Q2' }]);
+  const hints = () => ['host', 'tv', 'player'].map((role) => quiz.view(role, { playerId: ann.id, isConnected: everyone }).hint);
+  quiz.showHint(); // nothing to show yet
+  quiz.start(0);
+  assert.deepEqual(hints(), ['H', '', '']);
+  quiz.buzz(ann.id, quiz.turn, 5, 0);
+  quiz.settle(quiz.turn);
+  quiz.showHint(); // not while Ann is answering
+  assert.deepEqual(hints(), ['H', '', '']);
+  quiz.markWrong(10, everyone);
+  quiz.showHint();
+  assert.deepEqual(hints(), ['H', 'H', 'H']);
+  quiz.close();
+  assert.deepEqual(hints(), ['H', '', '']);
+  quiz.start(20);
+  quiz.showHint(); // this one has none
+  assert.deepEqual(hints(), ['', '', '']);
+  assert.equal(quiz.view('host', { isConnected: everyone }).hinted, false);
+});
+
+test('a question saved before there were hints still plays', () => {
+  const [old] = setup('Ann');
+  old.addQuestion('Q', 'A');
+  old.start(0);
+  const data = JSON.parse(JSON.stringify(old));
+  for (const q of [data.current, data.rounds[0].questions[0]]) { delete q.hint; delete q.hinted; }
+  const quiz = Quiz.from(data, 0);
+  quiz.showHint();
+  assert.equal(quiz.view('host', { isConnected: everyone }).hint, '');
+  quiz.close();
+  quiz.start(0, quiz.allQuestions[0].id);
+  assert.equal(quiz.view('host', { isConnected: everyone }).hint, '');
+});
+
 test('a faster player on a slower network still wins', () => {
   const [quiz, ann, bob] = setup('Ann', 'Bob');
   quiz.start(0);
@@ -27,6 +63,36 @@ test('a faster player on a slower network still wins', () => {
   quiz.buzz(bob.id, quiz.turn, 500, 120); // reacted in 380
   quiz.settle(quiz.turn);
   assert.equal(quiz.winner.name, 'Bob');
+});
+
+test('buzzing after the winner joins the leaderboard without changing who won', () => {
+  const [quiz, ann, bob, cat, dan] = setup('Ann', 'Bob', 'Cat', 'Dan');
+  const view = (player) => quiz.view('player', { playerId: player.id, isConnected: everyone });
+  quiz.start(0);
+  quiz.buzz(ann.id, quiz.turn, 412.3456, 0);
+  assert.deepEqual(quiz.leaderboard(), []); // nothing shows until the winner is settled
+  quiz.settle(quiz.turn);
+  assert.equal(quiz.winner.ms, 412.3); // 0.4123s
+  assert.ok(view(bob).canBuzz);
+  assert.ok(quiz.buzz(bob.id, quiz.turn, 900, 0));
+  assert.ok(quiz.buzz(cat.id, quiz.turn, 910, 100)); // reacted in 810
+  assert.ok(quiz.buzz(dan.id, quiz.turn, 600, 250)); // reacted in 350, but too late to win
+  assert.equal(quiz.buzz(bob.id, quiz.turn, 950, 0), false);
+  assert.equal(quiz.winner.id, ann.id);
+  assert.deepEqual(quiz.view('tv', { isConnected: everyone }).leaderboard.map((b) => [b.name, b.ms]),
+    [['Ann', 412.3], ['Dan', 350], ['Cat', 810], ['Bob', 900]]);
+  assert.deepEqual(view(cat).buzz, { place: 3, ms: 810 });
+
+  // After a restart there is no clock left to time a late buzz with.
+  const copy = Quiz.from(JSON.parse(JSON.stringify(quiz)), 5);
+  assert.equal(copy.leaderboard().length, 4);
+  copy.buzzes.pop();
+  assert.equal(copy.canBuzz(dan.id), false);
+
+  quiz.markWrong(1000, everyone);
+  assert.deepEqual(quiz.leaderboard(), []);
+  assert.equal(quiz.buzz(ann.id, quiz.turn, 1100, 0), false);
+  assert.ok(quiz.buzz(bob.id, quiz.turn, 1100, 0));
 });
 
 test('network credit is capped', () => {
@@ -123,7 +189,31 @@ test('removing the player who is answering frees up the question', () => {
   quiz.start(0);
   quiz.buzz(ann.id, quiz.turn, 5, 0);
   quiz.settle(quiz.turn);
-  quiz.removePlayer(ann.id, everyone);
+  quiz.removePlayer(ann.id, 10, everyone);
+  assert.equal(quiz.phase, 'open');
+});
+
+test('buzzers stay shut until the question has been read out', () => {
+  const [quiz, ann] = setup('Ann');
+  quiz.addQuestions([{ text: 'Q1' }, { text: 'Q2' }]);
+  quiz.start(0, undefined, { readFirst: true });
+  assert.equal(quiz.phase, 'reading');
+  assert.equal(quiz.buzz(ann.id, quiz.turn, 5, 0), false);
+  quiz.start(6); // ignored
+  assert.equal(quiz.asked, 1);
+  assert.equal(Quiz.from(JSON.parse(JSON.stringify(quiz)), 10).phase, 'open'); // nothing left to wait for
+  quiz.finishReading(4000);
+  assert.ok(quiz.buzz(ann.id, quiz.turn, 4300, 0));
+  quiz.settle(quiz.turn);
+  assert.equal(quiz.winner.ms, 300); // timed from when they opened
+  quiz.finishReading(5000);
+  assert.equal(quiz.phase, 'locked');
+  quiz.markCorrect();
+  quiz.start(6000, undefined, { readFirst: true });
+  assert.equal(quiz.winner, null);
+  quiz.close();
+  assert.equal(quiz.phase, 'result');
+  quiz.start(7000, undefined, { readFirst: true }); // unwritten, so nothing to read
   assert.equal(quiz.phase, 'open');
 });
 
@@ -211,7 +301,7 @@ test('each buzzer belongs to one player', () => {
   quiz.buzz(ann.id, quiz.turn, 5, 0);
   quiz.settle(quiz.turn);
   assert.equal(quiz.view('tv', { isConnected: everyone }).winner.buzzer, spare);
-  quiz.removePlayer(ann.id, everyone);
+  quiz.removePlayer(ann.id, 10, everyone);
   assert.equal(quiz.chooseBuzzer(bob.id, spare), true);
 });
 
@@ -251,4 +341,23 @@ test('players can join at any point in the game', () => {
   quiz.finishRound();
   joinLate('roundEnd');
   assert.equal(dan.score, 1);
+});
+
+test('a question is read out, hinted at, then buzzed for by latecomers too', () => {
+  const [quiz, ann, bob] = setup('Ann', 'Bob');
+  quiz.addQuestion('Largest planet?', 'Jupiter', quiz.roundId, 'Gas giant');
+  quiz.start(0, undefined, { readFirst: true });
+  quiz.showHint(); // the buzzers are not open yet
+  assert.equal(quiz.phase, 'reading');
+  assert.equal(quiz.view('tv', { isConnected: everyone }).hint, '');
+  quiz.finishReading(1000);
+  quiz.showHint();
+  assert.equal(quiz.view('tv', { isConnected: everyone }).hint, 'Gas giant');
+  assert.ok(quiz.buzz(ann.id, quiz.turn, 1300, 0));
+  quiz.settle(quiz.turn);
+  assert.ok(quiz.buzz(bob.id, quiz.turn, 1900, 0));
+  assert.deepEqual(quiz.leaderboard().map((b) => [b.name, b.ms]), [['Ann', 300], ['Bob', 900]]);
+  const tv = quiz.view('tv', { isConnected: everyone });
+  assert.equal(tv.hint, 'Gas giant');
+  assert.equal(tv.leaderboard.length, 2);
 });

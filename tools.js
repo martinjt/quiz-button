@@ -13,9 +13,11 @@ export const roundName = words(40);
 const roundId = z.string().describe('A round id from get_quiz');
 const position = z.int().min(1).describe('Where it goes, counting from 1. Past the end means last');
 const answer = z.string().max(200);
+const hint = z.string().max(200);
 const question = z.object({
   question: words(300),
   answer: answer.optional().describe('Shown once the question ends'),
+  hint: hint.optional().describe('Only the quiz master sees it unless they choose to show it during the question'),
 });
 export const questions = z.array(question).max(MAX_QUESTIONS);
 
@@ -27,7 +29,7 @@ export const roundView = (quiz, round) => ({
   id: round.id,
   position: quiz.rounds.indexOf(round) + 1,
   name: quiz.roundTitle(round),
-  questions: round.questions.map((q) => ({ id: q.id, question: q.text, answer: q.answer, asked: q.asked })),
+  questions: round.questions.map((q) => ({ id: q.id, question: q.text, answer: q.answer, hint: q.hint ?? '', asked: q.asked })),
 });
 
 // ---- finding things, with errors that say what to do next ----
@@ -49,7 +51,7 @@ export const checkRoom = (already, adding) => {
   }
 };
 export const fill = (quiz, round, list = []) => {
-  for (const q of list) quiz.addQuestion(q.question, q.answer, round.id);
+  for (const q of list) quiz.addQuestion(q.question, q.answer, round.id, q.hint);
 };
 
 // `run` returns what is worth showing, or nothing for a summary of the quiz.
@@ -127,19 +129,20 @@ export const EDIT_TOOLS = [
   },
   {
     name: 'update_question',
-    description: 'Changes the wording or answer of a question, or moves it within its round or to another round.',
+    description: 'Changes the wording, answer or hint of a question, or moves it within its round or to another round.',
     annotations: changes,
     input: {
       questionId: z.string().describe('A question id from get_quiz'),
       question: words(300).optional(),
       answer: answer.optional().describe('Empty removes the answer'),
+      hint: hint.optional().describe('Empty removes the hint'),
       roundId: roundId.optional().describe('The round to move it to'),
       position: position.optional(),
     },
     run(quiz, args) {
       const from = roundOf(quiz, args.questionId);
       const to = args.roundId ? findRound(quiz, args.roundId) : from;
-      quiz.editQuestion(args.questionId, { text: args.question, answer: args.answer });
+      quiz.editQuestion(args.questionId, { text: args.question, answer: args.answer, hint: args.hint });
       if (to !== from || args.position) quiz.moveQuestion(args.questionId, to.id, args.position);
       return { round: roundView(quiz, to) };
     },

@@ -36,7 +36,8 @@ const instructions = ({ canSearch, canRead, canSee }) => `You help a quiz master
 - Each request starts with the quiz as it is now, including edits the quiz master made by hand. Trust it over anything earlier in the conversation.
 - To write a quiz, give each round its own add_round call, with its questions. If the quiz master does not say how much they want, write 3 rounds of 8 questions, and give the quiz a fitting title if it still has the default one, "Quiz night".
 - A good question is short, clear when heard once, and has one short answer that is definitely right. Always include the answer. Do not repeat a question that is already in the quiz, and do not give away an answer in another question.
-- Limits: ${MAX_ROUNDS} rounds, ${MAX_QUESTIONS} questions, 300 characters for a question, 200 for an answer.
+- Limits: ${MAX_ROUNDS} rounds, ${MAX_QUESTIONS} questions, 300 characters for a question, 200 for an answer or a hint.
+- A question can have a hint, which the quiz master may choose to show to everyone during it. Write hints only if asked to, and never give the answer away in one.
 - Only remove or rewrite what the quiz master asked you to. If a request is unclear, make a sensible choice and say what you chose.
 - To put a round in a new order, use reorder_questions once instead of moving questions one at a time.
 - To undo something, use the tool results in this conversation, which show how things were.
@@ -114,7 +115,7 @@ const snapshot = (quiz) => ({
   title: quiz.title,
   theme: quiz.theme,
   rounds: quiz.rounds.map((r) => ({ id: r.id, name: quiz.roundTitle(r) })),
-  questions: quiz.rounds.flatMap((r) => r.questions.map((q) => ({ id: q.id, roundId: r.id, question: q.text, answer: q.answer }))),
+  questions: quiz.rounds.flatMap((r) => r.questions.map((q) => ({ id: q.id, roundId: r.id, question: q.text, answer: q.answer, hint: q.hint ?? '' }))),
 });
 
 // New ids to work with, and how things were, in case they need to go back.
@@ -125,7 +126,7 @@ function difference(before, after) {
   const details = ({ title, theme, rounds }) => JSON.stringify([title, theme, rounds]);
   const found = {
     added: after.questions.filter((q) => !old.has(q.id)).map(({ id, roundId, question }) => ({ id, roundId, question })),
-    changedFrom: before.questions.filter((q) => now.has(q.id) && (now.get(q.id).question !== q.question || now.get(q.id).answer !== q.answer)),
+    changedFrom: before.questions.filter((q) => now.has(q.id) && ['question', 'answer', 'hint'].some((part) => now.get(q.id)[part] !== q[part])),
     removed: before.questions.filter((q) => !now.has(q.id)),
     orderWas: order(before.questions, now) !== order(after.questions, old) ? before.questions.map((q) => q.id) : [],
     detailsWere: details(before) !== details(after) ? [{ title: before.title, theme: before.theme, rounds: before.rounds }] : [],
