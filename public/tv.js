@@ -197,7 +197,7 @@ document.fonts.addEventListener('loadingdone', fitName);
 // Only what each screen shows, so someone joining does not replay an animation.
 function shownData(s) {
   if (s.phase === 'intro') return [s.phase, s.round];
-  if (s.phase === 'open') return [s.phase, s.turn, s.question];
+  if (s.phase === 'open') return [s.phase, s.turn, s.question, s.hint];
   if (s.phase === 'locked') return [s.phase, s.turn, s.winner, s.question];
   const { theme, ...rest } = s; // changing the theme only changes colours and decorations
   return rest;
@@ -231,9 +231,10 @@ function screen(s) {
   }
   if (s.phase === 'open') {
     return [
-      h('div', { class: 'tv-ask' },
+      h('div', { class: `tv-ask${s.hint ? ' hinted' : ''}` },
         h('p', { class: 'tv-label' }, questionLabel(s)),
-        s.question ? questionText(s.question) : h('p', { class: 'tv-shout' }, 'Buzz now!')),
+        s.question ? questionText(s.question) : h('p', { class: 'tv-shout' }, 'Buzz now!'),
+        s.hint && h('p', { class: 'tv-hint' }, h('strong', {}, 'Hint: '), s.hint)),
       corner(),
     ];
   }

@@ -183,6 +183,8 @@ input::placeholder { color: #686c8a; }
 #question:empty { display: none; }
 .play-question { font-size: 1.5rem; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; text-wrap: balance; }
 .play-question.long { font-size: 1.125rem; }
+.play-hint { margin-top: .5rem; font-size: 1.125rem; line-height: 1.25; font-weight: 500; overflow-wrap: anywhere; text-wrap: balance; }
+.play-hint strong { font-weight: 800; }
 .play-answer { margin-bottom: .75rem; padding: .6rem .9rem; border-radius: 12px; background: #fff; color: var(--ink); font-size: 1.5rem; line-height: 1.2; font-weight: 800; overflow-wrap: anywhere; }
 .play-answer.long { font-size: 1.125rem; }
 .play-answer small { display: block; font-size: .9375rem; font-weight: 600; }
@@ -403,6 +405,11 @@ select { width: 100%; min-height: 48px; font: inherit; font-weight: 600; color: 
 .tv-ask { height: 50vh; padding-right: 30vh; display: flex; flex-direction: column; justify-content: center; }
 .tv-ask .tv-question { max-width: none; font-size: 11vh; }
 .tv-ask .tv-question.long { font-size: 6vh; }
+/* Smaller, so the longest question and hint still fit above the players. */
+.tv-ask.hinted .tv-question { font-size: 7.5vh; }
+.tv-ask.hinted .tv-question.long { font-size: 4.2vh; }
+.tv-hint { margin-top: 2vh; font-size: 4vh; line-height: 1.2; font-weight: 500; overflow-wrap: anywhere; }
+.tv-hint strong { font-weight: 800; }
 .tv-ask .tv-shout { font-size: min(27vh, 15vw); }
 .tv-first { --avatar: 26vh; display: flex; align-items: center; gap: 3vh; margin-bottom: 2vh; }
 .tv-first .tv-label { margin: 0; }

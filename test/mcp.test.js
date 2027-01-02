@@ -95,6 +95,19 @@ test('edits questions', async () => {
   assert.equal((await call('remove_questions', { code, token, questionIds: [a.id, b.id] })).questions, 3);
 });
 
+test('hints can be written, changed and removed', async () => {
+  const { code, token, rounds: [{ id: roundId, questions: [a] }] } = await make([{ questions: [{ question: 'A', answer: 'a', hint: 'h' }] }]);
+  assert.equal(a.hint, 'h');
+  const added = await call('add_questions', { code, token, roundId, questions: [{ question: 'B', hint: 'b' }, { question: 'C' }] });
+  assert.deepEqual(added.round.questions.map((q) => q.hint), ['h', 'b', '']);
+  const edit = async (args) => (await call('update_question', { code, token, questionId: a.id, ...args })).round.questions[0];
+  assert.equal((await edit({ hint: 'h2' })).hint, 'h2');
+  assert.equal((await edit({ question: 'A2' })).hint, 'h2');
+  const removed = await edit({ hint: '' });
+  assert.deepEqual([removed.hint, removed.answer], ['', 'a']);
+  await assert.rejects(edit({ hint: 'x'.repeat(201) }));
+});
+
 test('refuses what does not fit, and changes nothing', async () => {
   const many = (n) => qs(...Array.from({ length: n }, (_, i) => `Q${i}`));
   const { code, token, rounds: [round] } = await make([{ name: 'One', questions: many(150) }]);

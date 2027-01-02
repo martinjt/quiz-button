@@ -193,13 +193,14 @@ function look() {
 // The question while it is being played. Once it ends the answer joins it, on
 // top so that a long question cannot push it out of sight.
 function questionCard() {
-  const { phase, question, answer } = state;
+  const { phase, question, answer, hint } = state;
   const showing = ['open', 'locked', 'result'].includes(phase);
-  region($('question'), [showing, question, answer], () => {
+  region($('question'), [showing, question, answer, hint], () => {
     $('question').scrollTop = 0;
     return showing ? [
       answer && h('p', { class: `play-answer${answer.length > 60 ? ' long' : ''}` }, h('small', {}, 'Answer'), answer),
       question && h('p', { class: `play-question${question.length > 80 ? ' long' : ''}` }, question),
+      hint && h('p', { class: 'play-hint' }, h('strong', {}, 'Hint: '), hint),
     ] : [];
   });
 }

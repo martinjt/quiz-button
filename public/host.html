@@ -36,7 +36,7 @@
       <form id="import-form">
         <label for="list">Paste one question per line, with the answer after a |</label>
         <textarea id="list" rows="5" placeholder="# Space&#10;Which planet is the largest? | Jupiter&#10;# Art&#10;Who painted Guernica? | Picasso"></textarea>
-        <p class="hint">A line starting with # begins a new round. Columns copied from a spreadsheet work too: question, answer, round.</p>
+        <p class="hint">A line starting with # begins a new round. Columns copied from a spreadsheet work too: question, answer, round, hint. To add a hint without a round, leave the round empty: question | answer | | hint</p>
         <p class="error" role="alert" hidden></p>
         <div class="row">
           <button class="btn yellow" id="import-button" disabled>Add questions</button>
@@ -49,6 +49,8 @@
       <input id="q" maxlength="300" autocomplete="off" required>
       <label for="a">Answer <span class="hint">only you see it until the question ends</span></label>
       <input id="a" maxlength="200" autocomplete="off">
+      <label for="hint">Hint <span class="hint">only you see it unless you show it</span></label>
+      <input id="hint" maxlength="200" autocomplete="off">
       <button class="btn white">Add question</button>
     </form>
   </section>

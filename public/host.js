@@ -28,7 +28,7 @@ function stage(s) {
   const next = playing.questions.find((q) => !q.asked);
   const listDone = playing.questions.length > 0 && !next;
   const upNext = next
-    ? [h('p', { class: 'kicker' }, `Up next: ${playing.questions.indexOf(next) + 1} of ${playing.questions.length}`), h('p', { class: 'stage-question' }, next.text), next.answer && h('p', { class: 'answer' }, `Answer: ${next.answer}`)]
+    ? [h('p', { class: 'kicker' }, `Up next: ${playing.questions.indexOf(next) + 1} of ${playing.questions.length}`), h('p', { class: 'stage-question' }, next.text), next.answer && h('p', { class: 'answer' }, `Answer: ${next.answer}`), next.hint && h('p', { class: 'answer' }, `Hint: ${next.hint}`)]
     : [h('p', { class: 'stage-question' }, !listDone ? 'Read out a question, then start the buzzers.'
       : many ? 'That was the last question in this round.'
       : 'That was the last question on your list. Finish the quiz, or read out one more.')];
@@ -36,6 +36,7 @@ function stage(s) {
     h('p', { class: 'kicker' }, many ? `${s.round.title}, question ${s.round.asked}` : `Question ${s.round.asked}`),
     s.question && h('p', { class: 'stage-question' }, s.question),
     s.answer && h('p', { class: 'answer' }, `Answer: ${s.answer}`),
+    s.hint && h('p', { class: 'answer' }, `${s.hinted ? 'Hint, now showing' : 'Hint'}: ${s.hint}`),
   ];
   const startButton = (style, label) => button(style, label, act('start'), { disabled: !connected });
   const waiting = !connected && h('p', { class: 'hint' }, 'Waiting for someone to join.');
@@ -53,7 +54,7 @@ function stage(s) {
     case 'open':
       return [
         h('h2', {}, 'Buzzers are live'), ...question,
-        h('div', { class: 'row' }, again, button('white', 'Nobody knows it', act('close'))),
+        h('div', { class: 'row' }, s.hint && !s.hinted && button('white', 'Show hint', act('hint')), again, button('white', 'Nobody knows it', act('close'))),
       ];
     case 'locked':
       return [
@@ -117,7 +118,7 @@ function playerRow(p) {
 function questionRow(q, i, canStart) {
   return h('li', { class: q.asked ? 'asked' : '' },
     h('span', { class: 'number' }, String(i + 1)),
-    h('span', { class: 'name' }, q.text, q.answer && h('small', {}, q.answer), h('small', { id: `note-${q.id}`, class: 'audio-note' })),
+    h('span', { class: 'name' }, q.text, q.answer && h('small', {}, q.answer), q.hint && h('small', {}, `Hint: ${q.hint}`), h('small', { id: `note-${q.id}`, class: 'audio-note' })),
     h('span', { id: `audio-${q.id}`, class: 'audio' }),
     button('step wide', q.asked ? 'Ask again' : 'Start', act('start', { id: q.id }), { disabled: !canStart, 'aria-label': `Start: ${q.text}` }),
     button('step', '×', act('removeQuestion', { id: q.id }), { 'aria-label': `Delete: ${q.text}` }));
@@ -177,7 +178,7 @@ function chooseRound(s) {
   const added = wanted && s.rounds.find(wanted);
   const played = s.rounds.find((r) => isPlaying(s, r))?.id;
   const moved = played && played !== lastPlayed;
-  const writing = $('q').value || $('a').value || $('list').value;
+  const writing = $('q').value || $('a').value || $('hint').value || $('list').value;
   lastPlayed = played;
   if (added) {
     wanted = undefined;
@@ -211,7 +212,7 @@ function render(s) {
   $('title').textContent = s.title;
   $('code').textContent = s.code;
   const connected = s.players.filter((p) => p.connected).length;
-  region($('stage'), [s.phase, s.turn, s.asked, s.winner, s.question, s.answer, connected, s.round, s.rounds, s.nextRoundId, s.voice.choice, s.voice.tv], () => stage(s));
+  region($('stage'), [s.phase, s.turn, s.asked, s.winner, s.question, s.answer, s.hint, s.hinted, connected, s.round, s.rounds, s.nextRoundId, s.voice.choice, s.voice.tv], () => stage(s));
   $('count').textContent = s.players.length || '';
   region($('players'), s.players, () => s.players.length
     ? h('ul', { class: 'list' }, s.players.map(playerRow))
@@ -249,7 +250,7 @@ $('add-round').addEventListener('submit', (e) => {
 
 $('add').addEventListener('submit', (e) => {
   e.preventDefault();
-  if (!socket.send({ type: 'addQuestion', text: $('q').value, answer: $('a').value, roundId: openRound })) return;
+  if (!socket.send({ type: 'addQuestion', text: $('q').value, answer: $('a').value, hint: $('hint').value, roundId: openRound })) return;
   e.target.reset();
   $('q').focus();
 });
