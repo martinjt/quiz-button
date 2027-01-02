@@ -183,6 +183,8 @@ input::placeholder { color: #686c8a; }
 #question:empty { display: none; }
 .play-question { font-size: 1.5rem; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; text-wrap: balance; }
 .play-question.long { font-size: 1.125rem; }
+.play-hint { margin-top: .5rem; font-size: 1.125rem; line-height: 1.25; font-weight: 500; overflow-wrap: anywhere; text-wrap: balance; }
+.play-hint strong { font-weight: 800; }
 .play-answer { margin-bottom: .75rem; padding: .6rem .9rem; border-radius: 12px; background: #fff; color: var(--ink); font-size: 1.5rem; line-height: 1.2; font-weight: 800; overflow-wrap: anywhere; }
 .play-answer.long { font-size: 1.125rem; }
 .play-answer small { display: block; font-size: .9375rem; font-weight: 600; }
@@ -306,11 +308,16 @@ input::placeholder { color: #686c8a; }
 .list .number { flex: none; min-width: 1.6rem; color: #555a7a; font-variant-numeric: tabular-nums; }
 .list .buzz-time { flex: none; }
 #questions { max-height: 36rem; overflow-y: auto; margin-top: .75rem; }
-.round + .round { margin-top: 1.5rem; }
+.tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+.tab { display: inline-flex; align-items: center; gap: .5rem; max-width: 100%; min-height: 44px; padding: .4rem .9rem; border: 0; border-radius: 12px; background: #e4e7f6; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+.tab > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab[aria-selected=true] { background: var(--ink); color: #fff; }
+#clear > .row { margin: 1rem 0; }
 .round-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .round-head h3 { flex: 1 1 10rem; min-width: 0; font-size: 1.1rem; line-height: 1.2; font-weight: 800; overflow-wrap: anywhere; }
 .round-head small { display: block; font-size: .875rem; font-weight: 500; color: #555a7a; }
-.round-head .badge { margin-left: .5rem; padding: .1rem .5rem; border-radius: 99em; background: var(--blue); color: #fff; font-size: .8125rem; font-weight: 700; vertical-align: .1em; }
+.round-head .badge { margin-left: .5rem; }
+.badge { padding: .1rem .5rem; border-radius: 99em; background: var(--blue); color: #fff; font-size: .8125rem; font-weight: 700; vertical-align: .1em; }
 #add-round { margin: 1rem 0; }
 #add-round .pair { grid-template-columns: 1fr auto; }
 #add-round input { background: #eceef8; }
@@ -399,6 +406,11 @@ select { width: 100%; min-height: 48px; font: inherit; font-weight: 600; color: 
 .tv-ask { height: 50vh; padding-right: 30vh; display: flex; flex-direction: column; justify-content: center; }
 .tv-ask .tv-question { max-width: none; font-size: 11vh; }
 .tv-ask .tv-question.long { font-size: 6vh; }
+/* Smaller, so the longest question and hint still fit above the players. */
+.tv-ask.hinted .tv-question { font-size: 7.5vh; }
+.tv-ask.hinted .tv-question.long { font-size: 4.2vh; }
+.tv-hint { margin-top: 2vh; font-size: 4vh; line-height: 1.2; font-weight: 500; overflow-wrap: anywhere; }
+.tv-hint strong { font-weight: 800; }
 .tv-ask .tv-shout { font-size: min(27vh, 15vw); }
 .tv-first { --avatar: 26vh; display: flex; align-items: center; gap: 3vh; margin-bottom: 2vh; }
 .tv-first .tv-label { margin: 0; }
